@@ -56,5 +56,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { path: files, pattern: "installer-*", merge-multiple: true }
-      - run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Rollcall $GITHUB_REF_NAME" --generate-notes
-        env: { GH_TOKEN: "${{ github.token }}" }
+      - name: Add the installers to the release, creating it if needed
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Rollcall ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" files/* --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
