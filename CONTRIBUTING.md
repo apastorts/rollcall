@@ -1,0 +1,77 @@
+# Contributing to Rollcall
+
+Rollcall is free for everyone, and help is welcome: code, bug reports, translations, or telling us about a device it gets wrong.
+
+## Start in two minutes
+
+You need Python 3.9 or newer. There is nothing to install.
+
+    git clone https://github.com/apastorts/rollcall.git
+    cd rollcall
+    python3 rollcall.py --demo
+
+Demo mode uses made-up devices, so you can work on the interface without a network. Leave out `--demo` to scan your own. Reload the page to see changes in `web/`. Restart Rollcall after changing Python.
+
+For the desktop window you also need Node 22:
+
+    cd desktop
+    npm install
+    npm start
+
+## Where things are
+
+| Path | What it does |
+|---|---|
+| `scanner.py` | Finds devices, asks for names, checks ports and works out what each device is |
+| `rollcall.py` | Local web server, saved devices, live updates and command-line options |
+| `demo.py` | The made-up devices |
+| `web/` | The interface: plain HTML, CSS and JavaScript, with no build step |
+| `desktop/` | The Electron app that starts the scanner and shows its page |
+| `assets/oui.tsv.gz` | Which maker owns each MAC address prefix |
+| `scripts/smoke.py` | Checks a built scanner. Runs in GitHub Actions |
+
+A scan has three steps: call every address (ping, TCP and the ARP table), ask for names (Bonjour, UPnP, ONVIF, NetBIOS, DNS), then check common ports. Each finding goes to the page straight away as a server-sent event.
+
+## Common additions
+
+**Recognise a new device.** Add a rule to `classify()` in `scanner.py`. The first match wins, so put specific rules above general ones. Return the type and a short reason, which people see under "Why". Add an example to `demo.py`.
+
+**Check another port.** Add it to `PORTS` in `scanner.py`. If it serves a web page, also add it to `HTTP_PORTS` or `HTTPS_PORTS`, and to `WEB_PORTS` in `web/app.js`.
+
+**Add a type of device.** Add it to `GROUP_OF` in `scanner.py` and to `TYPES` in `web/app.js`. Icons come from [Lucide](https://lucide.dev): copy the shapes into a new `<symbol>` in `web/icons.svg`.
+
+## Ground rules
+
+- **No Python packages.** The scanner uses only the standard library, so it runs anywhere.
+- **Nothing leaves the network.** No analytics, no accounts, no calls to outside services.
+- **Only look, never touch.** No password guessing, no exploits, no changes to other people's devices, and only private address ranges.
+- **Don't trust devices.** Names and pages come from the network. Limit how much you read, and show text with `textContent`, never `innerHTML`.
+- **Keep it usable by everyone.** Check the keyboard, a phone-sized window, dark mode and reduced motion.
+
+## Send a change
+
+1. For anything big, open an issue first so we can agree on it.
+2. Make a branch, keep the change to one subject, and try it in demo mode and on a real network.
+3. Open a pull request saying what changed, why, and which system you tried it on. Add a screenshot if it changes how things look.
+
+GitHub builds the Windows, Mac and Linux apps for every pull request. All of them need to pass.
+
+## Report a problem
+
+Open an issue with your system, how you run Rollcall (app, Python or Docker), what you expected and what happened. If a device is wrong, include its maker, open ports and the "Why" text. **Hide your MAC addresses and device names first**, because issues are public.
+
+For a security problem, don't open an issue. Use **Security > Report a vulnerability** on GitHub.
+
+By contributing, you agree that your work is shared under the [GPL-2.0 licence](LICENSE).
+
+## Build and release
+
+On your own computer, for that system only:
+
+    pip install pyinstaller
+    cd desktop
+    npm ci
+    npm run backend
+    npm run dist
+
+The installers land in `desktop/release`. To publish a release for every system, set the version in `desktop/package.json`, commit, then push a matching tag such as `v1.0.1`.

@@ -1,0 +1,23 @@
+services:
+  rollcall:
+    build: .
+    container_name: rollcall
+    restart: unless-stopped
+    # Needed: without host networking the container only sees Docker's own network.
+    network_mode: host
+    environment:
+      ROLLCALL_HOST: 0.0.0.0
+      ROLLCALL_PORT: 8765
+      # Scan again every 15 minutes. 0 means only when you press the button.
+      ROLLCALL_EVERY: 15
+      # Names you open it by, besides its IP address. Put them in a .env file next to
+      # this one, for example: ROLLCALL_HOSTS=server.example.ts.net
+      ROLLCALL_HOSTS: ${ROLLCALL_HOSTS:-}
+      # Only if it picks the wrong network:
+      # ROLLCALL_SUBNET: 192.168.1.0/24
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rollcall</title>
+<meta name="description" content="Every device on your network">
+<meta name="theme-color" content="#0f3b32">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/red-hat-text-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#devices">Skip to the device list</a>
+
+<header class="field">
+  <div class="wrap">
+    <div class="bar">
+      <h1><img src="mark.svg" alt="" width="26" height="24">Rollcall</h1>
+      <label class="net">
+        <svg class="i" aria-hidden="true"><use href="icons.svg#network"/></svg>
+        <span class="sr">Network</span>
+        <select id="network"></select>
+      </label>
+      <div class="bar-end">
+        <button class="quiet" id="theme" type="button" aria-label="Switch between light and dark">
+          <svg class="i" aria-hidden="true"><use href="icons.svg#moon"/></svg>
+        </button>
+        <button class="scan" id="scan" type="button">
+          <svg class="i" aria-hidden="true"><use href="icons.svg#refresh-cw"/></svg>
+          <span>Scan network</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="readout">
+      <p id="summary" role="status">Loading</p>
+      <p id="pointer" aria-hidden="true"></p>
+    </div>
+
+    <div class="blocks" id="blocks" hidden></div>
+    <div class="board" id="board" role="img" aria-label="Map of every address on the network"></div>
+    <div class="progress" id="progress" aria-hidden="true"><i></i></div>
+  </div>
+</header>
+
+<main class="wrap" id="devices" tabindex="-1">
+  <p class="alert" id="alert" role="alert" hidden></p>
+
+  <div class="tools">
+    <div class="filters" id="filters" role="group" aria-label="Filter by kind"></div>
+    <div class="tools-end">
+      <label class="search">
+        <svg class="i" aria-hidden="true"><use href="icons.svg#search"/></svg>
+        <span class="sr">Search devices</span>
+        <input id="search" type="search" placeholder="Name, address, maker or port" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="sort"><span>Sort by</span>
+        <select id="sort">
+          <option value="ip">Address</option>
+          <option value="name">Name</option>
+          <option value="group">Kind</option>
+          <option value="latency">Fastest reply</option>
+          <option value="new">Newest first</option>
+        </select>
+      </label>
+      <a class="quiet" id="export" href="/api/devices.csv" download>
+        <svg class="i" aria-hidden="true"><use href="icons.svg#download"/></svg><span>Export CSV</span>
+      </a>
+    </div>
+  </div>
+
+  <div class="split" id="split">
+    <div class="list-area">
+      <ul class="list" id="list" aria-label="Devices"></ul>
+      <div class="empty" id="empty" hidden></div>
+    </div>
+    <div class="scrim" id="scrim" hidden></div>
+    <aside class="detail" id="detail" aria-label="Device details" tabindex="-1" hidden></aside>
+  </div>
+</main>
+
+<div class="toast" id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

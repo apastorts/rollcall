@@ -1,0 +1,8 @@
+data/
+.env
+__pycache__/
+node_modules/
+desktop/build/
+desktop/dist-backend/
+desktop/release/
+.DS_Store
