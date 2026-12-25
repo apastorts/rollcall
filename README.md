@@ -7,6 +7,8 @@
 
 <p align="center">See every device on your network. Free, for everyone.</p>
 
+<p align="center"><a href="https://buymeacoffee.com/detapas"><img src="docs/coffee.svg" alt="Buy me a coffee" height="44"></a></p>
+
 ![Rollcall showing a board with a cell for every network address, coloured icons for the devices found, and a list with their details](docs/screenshot.png)
 
 Rollcall calls every address on your network and shows who answers: name, type, IP address, MAC address, maker, model, reply time and open services. Click a device to see everything about it, rename it or open its web page. You can search, filter and export the list to a spreadsheet.
@@ -75,6 +77,10 @@ To open it by a name instead of an IP address, put `ROLLCALL_HOSTS=your.server.n
 ## Help make it better
 
 Anyone can add to Rollcall. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to run it in two minutes, where everything is and how to teach it a new device. Bug reports and ideas are welcome in [Issues](https://github.com/apastorts/rollcall/issues).
+
+## Support Rollcall
+
+Rollcall is free and always will be. If it helps you, you can [buy me a coffee](https://buymeacoffee.com/detapas).
 
 ## Licence
 
