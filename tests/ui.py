@@ -1,0 +1,56 @@
+"""Use the interface in a real browser, in demo mode. Needs: pip install playwright && playwright install chromium"""
+import os
+import subprocess
+import sys
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+URL = "http://127.0.0.1:8793/"
+problems = []
+
+
+def watch(page):
+    page.on("pageerror", lambda e: problems.append(str(e)))
+    page.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
+
+
+server = subprocess.Popen([sys.executable, "-u", os.path.join(ROOT, "rollcall.py"), "--demo", "--no-browser", "--port", "8793"], stdout=subprocess.PIPE)
+server.stdout.readline()  # printed once it is listening
+try:
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get("CHROME"))
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        watch(page)
+        page.goto(URL)
+        expect(page.locator("#summary")).to_have_text("23 devices on your network, checked just now.", timeout=30000)
+        expect(page.locator(".row")).to_have_count(23)
+        expect(page.locator(".cell.on")).to_have_count(23)
+
+        page.click(".cell[data-ip='192.168.1.199']")
+        expect(page.locator(".detail h2")).to_have_text("ubuntu-server")
+        page.click("text=Rename")
+        page.fill(".edit input", "<b>Home</b> server")
+        page.click(".edit >> text=Save")
+        expect(page.locator(".detail h2")).to_have_text("<b>Home</b> server")  # shown as text, never as HTML
+        page.keyboard.press("Escape")
+        expect(page.locator("#detail")).to_be_hidden()
+
+        page.fill("#search", "554")
+        expect(page.locator(".row")).to_have_count(3)
+        page.fill("#search", "")
+        page.click("[data-id=printers]")
+        expect(page.locator(".row")).to_have_count(1)
+
+        phone = browser.new_page(viewport={"width": 390, "height": 844})
+        watch(phone)
+        phone.goto(URL)
+        expect(phone.locator(".row")).to_have_count(23)
+        assert phone.evaluate("() => document.documentElement.scrollWidth") <= 390, "the page is wider than a phone"
+        phone.locator(".row button").first.click()
+        expect(phone.locator("#detail")).to_be_visible()
+        browser.close()
+finally:
+    server.kill()
+assert not problems, problems
+print("The interface works")

@@ -28,6 +28,7 @@ For the desktop window you also need Node 22:
 | `web/` | The interface: plain HTML, CSS and JavaScript, with no build step |
 | `desktop/` | The Electron app that starts the scanner and shows its page |
 | `assets/oui.tsv.gz` | Which maker owns each MAC address prefix |
+| `tests/` | Tests for the logic, the interface and a real scan |
 | `scripts/smoke.py` | Checks a built scanner. Runs in GitHub Actions |
 
 A scan has three steps: call every address (ping, TCP and the ARP table), ask for names (Bonjour, UPnP, ONVIF, NetBIOS, DNS), then check common ports. Each finding goes to the page straight away as a server-sent event.
@@ -54,7 +55,13 @@ A scan has three steps: call every address (ping, TCP and the ARP table), ask fo
 2. Make a branch, keep the change to one subject, and try it in demo mode and on a real network.
 3. Open a pull request saying what changed, why, and which system you tried it on. Add a screenshot if it changes how things look.
 
-GitHub builds the Windows, Mac and Linux apps for every pull request. All of them need to pass.
+## Test your change
+
+    python3 -m unittest discover -s tests
+
+GitHub runs that on Windows, Mac and Linux for every pull request. It also uses the interface in a real browser, scans a virtual network of fake devices, starts the Docker image, and builds and opens the finished app on each system. Everything needs to pass.
+
+You can run those checks yourself too: `python3 tests/ui.py` (needs Playwright) and, on Linux, `sudo python3 tests/network.py`. If you add a rule or fix a bug, please add a test for it in `tests/`.
 
 ## Report a problem
 

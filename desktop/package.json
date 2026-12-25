@@ -3,7 +3,10 @@
   "productName": "Rollcall",
   "version": "1.0.0",
   "description": "See every device on your network",
-  "author": { "name": "Abel Pastor Orts", "email": "apastorts@users.noreply.github.com" },
+  "author": {
+    "name": "Abel Pastor Orts",
+    "email": "apastorts@users.noreply.github.com"
+  },
   "homepage": "https://github.com/apastorts/rollcall",
   "repository": "github:apastorts/rollcall",
   "license": "GPL-2.0-only",
@@ -14,20 +17,58 @@
     "backend": "pyinstaller --noconfirm --clean --onedir --name rollcall-backend --distpath dist-backend --workpath build/pyi --specpath build/pyi --paths .. --add-data ../../../web:web --add-data ../../../assets:assets ../rollcall.py",
     "dist": "electron-builder --publish never"
   },
-  "devDependencies": { "electron": "^45.8.2", "electron-builder": "^26.18.0" },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  },
   "build": {
     "appId": "au.thegoodson.rollcall",
     "artifactName": "Rollcall-${version}-${os}-${arch}.${ext}",
-    "files": ["main.js", "loading.html", "loading.js", "icon.png"],
-    "extraResources": [{ "from": "dist-backend/rollcall-backend", "to": "backend" }],
-    "directories": { "output": "release", "buildResources": "build" },
-    "icon": "icon.png",
-    "win": { "target": ["nsis"] },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true },
-    "mac": {
-      "target": ["dmg"], "category": "public.app-category.utilities", "identity": "-", "hardenedRuntime": false,
-      "extendInfo": { "NSLocalNetworkUsageDescription": "Rollcall looks for the devices on your network to list them." }
+    "files": [
+      "main.js",
+      "loading.html",
+      "loading.js",
+      "icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "dist-backend/rollcall-backend",
+        "to": "backend"
+      }
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
     },
-    "linux": { "target": ["deb", "AppImage"], "category": "Network", "maintainer": "Abel Pastor Orts <apastorts@users.noreply.github.com>" }
+    "icon": "icon.png",
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.utilities",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Rollcall looks for the devices on your network to list them."
+      }
+    },
+    "linux": {
+      "target": [
+        "deb",
+        "AppImage"
+      ],
+      "category": "Network",
+      "maintainer": "Abel Pastor Orts <apastorts@users.noreply.github.com>"
+    }
   }
 }

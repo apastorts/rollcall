@@ -7,6 +7,11 @@
 
 <p align="center">See every device on your network. Free, for everyone.</p>
 
+<p align="center">
+  <a href="https://github.com/apastorts/rollcall/actions/workflows/tests.yml"><img src="https://github.com/apastorts/rollcall/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="https://github.com/apastorts/rollcall/actions/workflows/build.yml"><img src="https://github.com/apastorts/rollcall/actions/workflows/build.yml/badge.svg?branch=main" alt="Build apps"></a>
+</p>
+
 <p align="center"><a href="https://buymeacoffee.com/detapas"><img src="docs/coffee.svg" alt="Buy me a coffee" height="44"></a></p>
 
 ![Rollcall showing a board with a cell for every network address, coloured icons for the devices found, and a list with their details](docs/screenshot.png)

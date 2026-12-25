@@ -32,9 +32,14 @@ jobs:
       - run: npm run backend
       - run: python ../scripts/smoke.py dist-backend/rollcall-backend/rollcall-backend${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: npm run dist
+      - name: Open the finished app
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node launch-test.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "window-${{ matrix.name }}", path: desktop/release/*.png, if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}
+          name: installer-${{ matrix.name }}
           if-no-files-found: error
           path: |
             desktop/release/*.exe
@@ -50,6 +55,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
-        with: { path: files, merge-multiple: true }
+        with: { path: files, pattern: "installer-*", merge-multiple: true }
       - run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Rollcall $GITHUB_REF_NAME" --generate-notes
         env: { GH_TOKEN: "${{ github.token }}" }
