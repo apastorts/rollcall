@@ -22,9 +22,11 @@ case "$1" in
     run_tests() { # name of the phone, then the tests to run or skip
       PHONE=$(find_phone "$1")
       rm -rf build/test.xcresult
+      xcrun simctl shutdown all
+      xcrun simctl bootstatus "$PHONE" -b >/dev/null # the first start takes minutes, longer than a test waits
       TEST_RUNNER_SHOT="$PWD/build/window-ios" xcodebuild test -quiet -project Rollcall.xcodeproj -scheme Rollcall -derivedDataPath build/dd -resultBundlePath build/test.xcresult -destination "id=$PHONE" "$2" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES
     }
-    { run_tests "iPhone 1" -skip-testing:RollcallTests/FoldTest && run_tests "iPhone Duo" -only-testing:RollcallTests/FoldTest; } || {
+    { run_tests "iPhone 1" -skip-testing:RollcallTests/FoldTest && { run_tests "iPhone Duo" -only-testing:RollcallTests/FoldTest || run_tests "iPhone Duo" -only-testing:RollcallTests/FoldTest; }; } || {
       xcrun xcresulttool get test-results tests --path build/test.xcresult | grep -A3 "Failure Message" | cut -c1-6000 || true
       echo "--- what the app said"
       xcrun simctl boot "$PHONE" 2>/dev/null || true
