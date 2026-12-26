@@ -30,6 +30,10 @@ IS_MAC = sys.platform == "darwin"
 IS_LINUX = sys.platform.startswith("linux")
 MAX_HOSTS = 1024
 
+# The phone apps set these, because a phone does not let Python look up its own network.
+HOST = None       # a function returning {"name", "gateway", "networks": [{"name", "ip", "prefix"}]}
+MULTICAST = True  # False on iPhone, which only lets approved apps call a whole group at once
+
 PORTS = {
     21: "FTP", 22: "SSH", 23: "Telnet", 25: "SMTP", 53: "DNS", 80: "Web", 81: "Web",
     88: "Kerberos", 110: "POP3", 111: "RPC", 135: "Windows RPC", 139: "NetBIOS", 143: "IMAP",
@@ -142,7 +146,9 @@ SKIP_IFACE = re.compile(r"^(lo|docker|br-|veth|virbr|tailscale|zt|wg|tun|utun|cn
 def interfaces():
     """Return [{name, ip, prefix, mac}] for usable private IPv4 interfaces."""
     found = []
-    if IS_LINUX:
+    if HOST:
+        found = [dict(n, mac=None) for n in HOST()["networks"]]
+    elif IS_LINUX:
         import fcntl
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         for _, name in socket.if_nameindex():
@@ -188,13 +194,16 @@ def interfaces():
             continue
         usable.append(item)
     primary = _primary_ip()
-    if primary and not usable and ipaddress.ip_address(primary).is_private:
+    # On a phone, no Wi-Fi means no scan: the primary address could be the mobile carrier's network.
+    if primary and not HOST and not usable and ipaddress.ip_address(primary).is_private:
         usable.append({"name": "default", "ip": primary, "prefix": 24, "mac": None})
     usable.sort(key=lambda i: i["ip"] != primary)
     return usable
 
 
 def gateway():
+    if HOST:
+        return HOST()["gateway"] or None
     if IS_LINUX:
         try:
             with open("/proc/net/route") as fh:
@@ -241,6 +250,8 @@ def networks():
 
 def arp_table():
     table = {}
+    if HOST:  # phones keep hardware addresses from apps
+        return table
     if IS_LINUX:
         try:
             with open("/proc/net/arp") as fh:
@@ -420,15 +431,16 @@ def _multicast_socket(local_ip, bind_port=0):
     return s
 
 
-def _repeat(sock, messages, target):
-    """Multicast gets lost, above all on Wi-Fi, so ask three times."""
+def _repeat(sock, messages, group, port, direct=()):
+    """Multicast gets lost, above all on Wi-Fi, so ask three times. `direct` lists devices to ask one by one."""
     def send():
         for _ in range(3):
-            for msg in messages:
-                try:
-                    sock.sendto(msg, target)
-                except OSError:
-                    pass
+            for ip in direct or (group,):
+                for msg in messages:
+                    try:
+                        sock.sendto(msg, (ip, port))
+                    except OSError:
+                        pass
             time.sleep(0.8)
     threading.Thread(target=send, daemon=True).start()
 
@@ -448,7 +460,7 @@ def _collect(sock, seconds, handle):
             continue
 
 
-def probe_mdns(local_ip, seconds=4.0):
+def probe_mdns(local_ip, seconds=4.0, direct=()):
     """{ip: {name, host, services:set, txt:{}}}"""
     out = {}
     s = _multicast_socket(local_ip)
@@ -459,10 +471,11 @@ def probe_mdns(local_ip, seconds=4.0):
             for label in (name + ".local").split("."):
                 body += bytes([len(label)]) + label.encode()
             body += b"\0" + struct.pack("!HH", 12, 0x8001)
-        try:
-            s.sendto(struct.pack("!6H", 0, 0, len(names), 0, 0, 0) + body, ("224.0.0.251", 5353))
-        except OSError:
-            pass
+        for ip in direct or ("224.0.0.251",):
+            try:
+                s.sendto(struct.pack("!6H", 0, 0, len(names), 0, 0, 0) + body, (ip, 5353))
+            except OSError:
+                pass
 
     def handle(data, ip):
         entry = out.setdefault(ip, {"name": "", "host": "", "services": set(), "txt": {}})
@@ -502,13 +515,13 @@ def _tag(xml, tag):
     return unescape(m.group(1)).strip() if m else ""
 
 
-def probe_ssdp(local_ip, seconds=3.5):
+def probe_ssdp(local_ip, seconds=3.5, direct=()):
     """{ip: {server, name, maker, model, kind}}"""
     out, places = {}, {}
     s = _multicast_socket(local_ip)
     _repeat(s, [("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\n"
                  "MX: 1\r\nST: %s\r\n\r\n" % target).encode() for target in ("ssdp:all", "upnp:rootdevice")],
-            ("239.255.255.250", 1900))
+            "239.255.255.250", 1900, direct)
 
     def handle(data, ip):
         text = data.decode("utf-8", "replace")
@@ -549,7 +562,7 @@ def probe_ssdp(local_ip, seconds=3.5):
     return out
 
 
-def probe_onvif(local_ip, seconds=3.0):
+def probe_onvif(local_ip, seconds=3.0, direct=()):
     """WS-Discovery: IP cameras. {ip: {name, model}}"""
     out = {}
     s = _multicast_socket(local_ip)
@@ -561,7 +574,7 @@ def probe_onvif(local_ip, seconds=3.0):
            '<w:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</w:Action></e:Header>'
            '<e:Body><d:Probe><d:Types>dn:NetworkVideoTransmitter</d:Types></d:Probe></e:Body></e:Envelope>'
            % uuid.uuid4()).encode()
-    _repeat(s, [msg], ("239.255.255.250", 3702))
+    _repeat(s, [msg], "239.255.255.250", 3702, direct)
 
     def handle(data, ip):
         text = data.decode("utf-8", "replace")
@@ -732,6 +745,8 @@ def classify(d):
         return "computer", ["Uses Apple device services"]
     if 22 in ports:
         return "computer", ["Accepts remote logins (SSH)"]
+    if d["is_self"] and HOST:
+        return "phone", ["It is the phone running Rollcall"]
     if d["is_self"]:
         return "computer", ["It is the computer running Rollcall"]
     if d["private_mac"]:
@@ -771,7 +786,7 @@ async def scan(net, emit):
     loop = asyncio.get_running_loop()
     pool = ThreadPoolExecutor(48)
     run = lambda fn, *args: loop.run_in_executor(pool, fn, *args)
-    sem = asyncio.Semaphore(200)
+    sem = asyncio.Semaphore(100 if HOST else 200)  # an iPhone app may hold 256 connections
     hosts = [str(h) for h in net.hosts()]
     hostset = set(hosts)
     here = next((i for i in interfaces() if ipaddress.ip_address(i["ip"]) in net), None)
@@ -787,7 +802,7 @@ async def scan(net, emit):
             d["is_gateway"] = ip == gw
             if ip == local_ip and here:
                 d.update(is_self=True, mac=here["mac"], vendor=vendor_of(here["mac"]),
-                         private_mac=is_private_mac(here["mac"]), hostname=socket.gethostname())
+                         private_mac=is_private_mac(here["mac"]), hostname=HOST()["name"] if HOST else socket.gethostname())
             settle(d)
             emit("device", d)
         return found[ip]
@@ -808,7 +823,8 @@ async def scan(net, emit):
 
     # 1. Call every address. Names are collected at the same time.
     emit("phase", {"id": "sweep", "label": "Calling every address"})
-    listeners = [run(probe_mdns, local_ip), run(probe_ssdp, local_ip), run(probe_onvif, local_ip)]
+    probes = (probe_mdns, 4.0), (probe_ssdp, 3.5), (probe_onvif, 3.0)
+    listeners = [run(probe, local_ip, seconds) for probe, seconds in probes] if MULTICAST else []
     pinger = Pinger()
     poke = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     poke.setblocking(False)
@@ -857,6 +873,8 @@ async def scan(net, emit):
 
     # 2. Put names to addresses.
     emit("phase", {"id": "names", "label": "Asking for names"})
+    if not MULTICAST:  # ask everyone who answered, one by one
+        listeners = [run(probe, local_ip, seconds, list(found)) for probe, seconds in probes]
     mdns, ssdp, onvif = await asyncio.gather(*listeners)
     for ip in set(mdns) | set(ssdp) | set(onvif):
         if seen(ip):

@@ -149,8 +149,22 @@ class App:
         self.refresh_networks()
         known = [n["cidr"] for n in self.nets]
         cidr = cidr if cidr in known else (known[0] if known else None)
-        return {"networks": self.nets, "cidr": cidr, "scanning": self.scanning, "demo": self.demo,
+        return {"networks": self.nets, "cidr": cidr, "scanning": self.scanning, "demo": self.demo, "phone": bool(scanner.HOST),
                 "last_scan": self.store.last_scan.get(cidr), "devices": self.store.list(cidr) if cidr else []}
+
+    def csv(self, cidr):
+        out = io.StringIO()
+        w = csv.writer(out)
+        w.writerow(["Name", "Type", "IP address", "MAC address", "Manufacturer", "Model", "Hostname",
+                    "Online", "Latency (ms)", "Open ports", "First seen", "Last seen"])
+        stamp = lambda t: time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
+        rows = self.store.list(self.state(cidr)["cidr"])
+        for d in sorted(rows, key=lambda d: ipaddress.ip_address(d["ip"])):
+            w.writerow([spreadsheet_safe(v) for v in (
+                d["name"], d["type"], d["ip"], d["mac"], d["maker"] or d["vendor"], d["model"], d["hostname"],
+                "yes" if d["online"] else "no", d["latency"],
+                " ".join(str(p["port"]) for p in d["ports"]), stamp(d["first_seen"]), stamp(d["last_seen"]))])
+        return ("\ufeff" + out.getvalue()).encode("utf-8")
 
     def start_scan(self, cidr):
         with self.lock:
@@ -200,7 +214,9 @@ class Server(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-def make_handler(app, allowed_hosts):
+def make_handler(app, allowed_hosts, token=None):
+    """With a token, only a browser that opened /open?key=TOKEN is answered. The phone apps use
+    this, so that other apps on the phone cannot read the list."""
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -217,6 +233,10 @@ def make_handler(app, allowed_hosts):
                 return True
             except ValueError:
                 return False
+
+        def token_ok(self):
+            cookies = [c.strip() for c in (self.headers.get("Cookie") or "").split(";")]
+            return not token or "rollcall=" + token in cookies
 
         def reply(self, code, body, kind="application/json", extra=None):
             if not isinstance(body, bytes):
@@ -238,6 +258,10 @@ def make_handler(app, allowed_hosts):
                 return self.reply(403, {"error": "This name is not allowed. Add it to ROLLCALL_HOSTS."})
             url = urlsplit(self.path)
             query = dict(p.split("=", 1) for p in url.query.replace("%2F", "/").split("&") if "=" in p)
+            if token and url.path == "/open" and query.get("key") == token:
+                return self.reply(302, b"", extra={"Location": "/", "Set-Cookie": "rollcall=%s; Path=/; HttpOnly; SameSite=Lax" % token})
+            if not self.token_ok():
+                return self.reply(403, {"error": "Not allowed"})
             if url.path == "/api/state":
                 return self.reply(200, app.state(query.get("cidr")))
             if url.path == "/api/events":
@@ -256,7 +280,7 @@ def make_handler(app, allowed_hosts):
 
         def do_POST(self):
             # A web page on another site cannot send this header, so it cannot act on your behalf.
-            if not self.host_ok() or self.headers.get("X-Rollcall") != "1":
+            if not self.host_ok() or not self.token_ok() or self.headers.get("X-Rollcall") != "1":
                 self.close_connection = True
                 return self.reply(403, {"error": "Not allowed"})
             try:
@@ -270,7 +294,7 @@ def make_handler(app, allowed_hosts):
             if self.path == "/api/scan":
                 cidr = data.get("cidr")
                 if cidr not in [n["cidr"] for n in app.nets]:
-                    return self.reply(400, {"error": "This computer is not connected to that network."})
+                    return self.reply(400, {"error": "This device is not connected to that network."})
                 started = app.start_scan(cidr)
                 return self.reply(202 if started else 409, {"started": started})
             if self.path in ("/api/device", "/api/forget"):
@@ -318,18 +342,7 @@ def make_handler(app, allowed_hosts):
                 app.clients.discard(q)
 
         def export(self, cidr):
-            out = io.StringIO()
-            w = csv.writer(out)
-            w.writerow(["Name", "Type", "IP address", "MAC address", "Manufacturer", "Model", "Hostname",
-                        "Online", "Latency (ms)", "Open ports", "First seen", "Last seen"])
-            stamp = lambda t: time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
-            rows = app.store.list(app.state(cidr)["cidr"])
-            for d in sorted(rows, key=lambda d: ipaddress.ip_address(d["ip"])):
-                w.writerow([spreadsheet_safe(v) for v in (
-                    d["name"], d["type"], d["ip"], d["mac"], d["maker"] or d["vendor"], d["model"], d["hostname"],
-                    "yes" if d["online"] else "no", d["latency"],
-                    " ".join(str(p["port"]) for p in d["ports"]), stamp(d["first_seen"]), stamp(d["last_seen"]))])
-            self.reply(200, ("\ufeff" + out.getvalue()).encode("utf-8"), "text/csv; charset=utf-8",
+            self.reply(200, app.csv(cidr), "text/csv; charset=utf-8",
                        {"Content-Disposition": 'attachment; filename="network-devices.csv"'})
 
     return Handler

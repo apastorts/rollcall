@@ -6,3 +6,15 @@ desktop/build/
 desktop/dist-backend/
 desktop/release/
 .DS_Store
+.gradle/
+mobile/android/app/build/
+mobile/android/app/src/main/python/
+mobile/android/app/src/main/assets/
+mobile/android/local.properties
+mobile/ios/app/
+mobile/ios/build/
+mobile/ios/*.xcodeproj/
+mobile/ios/Python.xcframework/
+mobile/ios/Info.plist
+*.jks
+*.p8

@@ -1,0 +1,26 @@
+#!/bin/bash
+# Usage: ./build.sh test | ipa | testflight      Needs a Mac with Xcode and XcodeGen.
+set -euo pipefail
+cd "$(dirname "$0")"
+PYTHON=3.14-b14
+if [ ! -d Python.xcframework ]; then
+  curl --fail --silent --show-error --location --retry 3 "https://github.com/beeware/Python-Apple-support/releases/download/$PYTHON/Python-${PYTHON%-*}-iOS-support.${PYTHON#*-}.tar.gz" | tar xz Python.xcframework
+fi
+python3 ../prepare.py
+ROLLCALL_VERSION=$(python3 -c "import json; print(json.load(open('../../desktop/package.json'))['version'])")
+export ROLLCALL_VERSION ROLLCALL_BUILD=${GITHUB_RUN_NUMBER:-1} APPLE_TEAM_ID=${APPLE_TEAM_ID:-}
+xcodegen generate --quiet
+case "$1" in
+  test)
+    PHONE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('iPhone')][-1])")
+    TEST_RUNNER_SHOT="$PWD/build/window-ios.png" xcodebuild test -quiet -project Rollcall.xcodeproj -scheme Rollcall -derivedDataPath build/dd -destination "id=$PHONE" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES ;;
+  ipa) # not signed: a tool such as AltStore or Sideloadly signs it with your own Apple account
+    xcodebuild build -quiet -project Rollcall.xcodeproj -scheme Rollcall -configuration Release -sdk iphoneos -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO
+    rm -rf build/ipa && mkdir -p build/ipa/Payload && cp -R build/dd/Build/Products/Release-iphoneos/Rollcall.app build/ipa/Payload/
+    (cd build/ipa && zip -qry "../Rollcall-$ROLLCALL_VERSION-ios-unsigned.ipa" Payload) ;;
+  testflight)
+    KEY=(-allowProvisioningUpdates -authenticationKeyPath "$APPLE_KEY_FILE" -authenticationKeyID "$APPLE_KEY_ID" -authenticationKeyIssuerID "$APPLE_ISSUER_ID")
+    xcodebuild archive -quiet -project Rollcall.xcodeproj -scheme Rollcall -destination generic/platform=iOS -archivePath build/Rollcall.xcarchive "${KEY[@]}"
+    printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string></dict></plist>' > build/export.plist
+    xcodebuild -exportArchive -archivePath build/Rollcall.xcarchive -exportOptionsPlist build/export.plist -exportPath build/export "${KEY[@]}" ;;
+esac

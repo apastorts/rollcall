@@ -27,6 +27,7 @@ const narrow = matchMedia("(max-width: 64rem)");
 const devices = new Map();
 const rows = new Map();
 let cells = [], net = null, cidr = null, block = 0, scanning = null, lastScan = null, networks = [];
+let phone = false, demo = false;
 let filter = "all", term = "", sortBy = "ip", picked = null, editing = false, phase = "", returnTo = null;
 
 /* ---------- small helpers */
@@ -177,7 +178,7 @@ function fillRow(li, d) {
     el("span", { class: "tag" }, icon(typeOf(d)[1])),
     el("span", { class: "who" },
       el("strong", {}, el("span", {}, nameOf(d)), d.is_new && el("em", { class: "new", style: "font-style:normal" }, "New")),
-      el("small", {}, [typeOf(d)[0], maker, d.is_self && "this computer"].filter(Boolean).join(" · "))),
+      el("small", {}, [typeOf(d)[0], maker, d.is_self && (phone ? "this phone" : "this computer")].filter(Boolean).join(" · "))),
     el("span", { class: "ip" }, d.ip),
     el("span", { class: "mac" }, d.mac || ""),
     el("span", { class: "svc" }, [...new Set(d.ports.map((p) => p.name))].join(", ")),
@@ -253,7 +254,8 @@ function drawEmpty(shown) {
   const box = $("empty");
   box.hidden = shown > 0 || (scanning && !devices.size);
   if (box.hidden) return;
-  const text = !cidr ? ["No network found", "Connect this computer to Wi-Fi or a cable, then reload. In Docker, the container needs host networking. You can also start Rollcall with --subnet 192.168.1.0/24."]
+  const text = !cidr && phone ? ["Not on Wi-Fi", "Connect this phone to the Wi-Fi network you want to see. Rollcall never scans mobile data."]
+    : !cidr ? ["No network found", "Connect this computer to Wi-Fi or a cable, then reload. In Docker, the container needs host networking. You can also start Rollcall with --subnet 192.168.1.0/24."]
     : devices.size ? ["No devices match", "Clear the search or choose another filter to see the rest."]
       : ["Nothing here yet", "Scan the network to call every address and list what answers."];
   box.replaceChildren(el("h2", {}, text[0]), el("p", {}, text[1]));
@@ -287,8 +289,8 @@ function close() {
 }
 async function copy(text) {
   try {
-    if (navigator.clipboard) await navigator.clipboard.writeText(text);
-    else { // plain http on another device has no clipboard API
+    const done = navigator.clipboard && await navigator.clipboard.writeText(text).then(() => true, () => false);
+    if (!done) { // plain http on another device has no clipboard API
       const t = el("textarea", { style: "position:fixed;opacity:0" }); t.value = text; document.body.append(t); t.select();
       const ok = document.execCommand("copy"); t.remove(); if (!ok) throw 0;
     }
@@ -336,12 +338,13 @@ function drawDetail() {
       } }, icon("trash-2"), "Remove")));
   }
   parts.push(el("dl", { class: "facts" },
-    fact("IP address", copyable(d.ip), d.is_gateway ? "Your network's gateway" : d.is_self ? "This computer" : null),
+    fact("IP address", copyable(d.ip), d.is_gateway ? "Your network's gateway" : d.is_self ? (phone ? "This phone" : "This computer") : null),
     fact("MAC address", copyable(d.mac), d.private_mac && "Randomised by the device for privacy, so its maker is hidden"),
     fact("Maker", d.maker || d.vendor, d.maker && d.vendor && !d.vendor.toLowerCase().includes(d.maker.toLowerCase().split(" ")[0]) && `Network chip by ${d.vendor}`),
     fact("Model", d.model), fact("Hostname", d.hostname && el("span", { class: "mono" }, d.hostname)), fact("Workgroup", d.workgroup),
     fact("Reply time", latency(d.latency)), fact("First seen", when(d.first_seen)), fact("Last seen", when(d.last_seen))));
 
+  if (phone && !d.mac && !demo) parts.push(el("p", { class: "note", style: "margin-top:.75rem" }, "Phones keep MAC addresses from apps, so the maker shows only when the device says it. Use Rollcall on a computer to see both."));
   parts.push(el("h3", {}, "Open services"));
   parts.push(d.ports.length ? el("ul", { class: "ports" }, d.ports.map((p) => el("li", {},
     el("span", { class: "no" }, String(p.port)),
@@ -381,7 +384,7 @@ async function startScan() {
 async function load(want) {
   const state = await (await fetch("/api/state" + (want ? "?cidr=" + want : ""))).json();
   const changed = state.cidr !== cidr;
-  networks = state.networks; cidr = state.cidr; lastScan = state.last_scan;
+  networks = state.networks; cidr = state.cidr; phone = state.phone; demo = state.demo; lastScan = state.last_scan;
   $("network").replaceChildren(...networks.map((n) => el("option", { value: n.cidr }, n.cidr + (networks.length > 1 ? ` (${n.iface})` : ""))));
   $("network").value = cidr || ""; $("network").disabled = networks.length < 2;
   $("export").href = "/api/devices.csv" + (cidr ? "?cidr=" + cidr : "");
@@ -413,6 +416,7 @@ function listen() {
     if (p.cidr !== cidr) return;
     await load(cidr);
     if (p.error) alertText("The scan stopped early. " + p.error);
+    else if (phone && devices.size < 2) alertText("Only this phone was found. Check that Rollcall is allowed to use the local network in your phone's settings, then scan again.");
     else toast("Scan finished");
   });
 }
@@ -431,6 +435,8 @@ $("theme").addEventListener("click", () => {
 });
 themeIcon();
 setInterval(draw, 30000);
+// Joining another Wi-Fi network, or coming back to the app, should show the network you are on now.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && phone && !scanning) load(cidr).then((s) => { if (s.cidr && !s.last_scan) startScan(); }).catch(() => {}); });
 
 listen();
 load().then((s) => { if (s.cidr && !s.last_scan && !s.scanning) startScan(); })
