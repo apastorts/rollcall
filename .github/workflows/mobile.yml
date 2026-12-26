@@ -62,7 +62,7 @@ jobs:
         with: { name: window-android, path: mobile/android/window-android.png, if-no-files-found: ignore }
 
   ios:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen

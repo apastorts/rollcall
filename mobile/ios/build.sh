@@ -13,7 +13,14 @@ xcodegen generate --quiet
 case "$1" in
   test)
     PHONE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('iPhone')][-1])")
-    TEST_RUNNER_SHOT="$PWD/build/window-ios.png" xcodebuild test -quiet -project Rollcall.xcodeproj -scheme Rollcall -derivedDataPath build/dd -destination "id=$PHONE" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES ;;
+    rm -rf build/test.xcresult
+    TEST_RUNNER_SHOT="$PWD/build/window-ios.png" xcodebuild test -quiet -project Rollcall.xcodeproj -scheme Rollcall -derivedDataPath build/dd -resultBundlePath build/test.xcresult -destination "id=$PHONE" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES || {
+      xcrun xcresulttool get test-results tests --path build/test.xcresult | grep -A3 "Failure Message" | cut -c1-6000 || true
+      echo "--- what the app said"
+      xcrun simctl boot "$PHONE" 2>/dev/null || true
+      xcrun simctl spawn "$PHONE" log show --last 30m --style compact --predicate 'process == "Rollcall" AND (eventMessage CONTAINS[c] "python" OR eventMessage CONTAINS[c] "Traceback" OR eventMessage CONTAINS "Error" OR subsystem == "")' | cut -c1-400 | tail -150 || true
+      exit 1
+    } ;;
   ipa) # not signed: a tool such as AltStore or Sideloadly signs it with your own Apple account
     xcodebuild build -quiet -project Rollcall.xcodeproj -scheme Rollcall -configuration Release -sdk iphoneos -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO
     rm -rf build/ipa && mkdir -p build/ipa/Payload && cp -R build/dd/Build/Products/Release-iphoneos/Rollcall.app build/ipa/Payload/
