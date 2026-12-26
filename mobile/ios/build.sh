@@ -27,12 +27,15 @@ case "$1" in
       TEST_RUNNER_SHOT="$PWD/build/window-ios" xcodebuild test -quiet -project Rollcall.xcodeproj -scheme Rollcall -derivedDataPath build/dd -resultBundlePath build/test.xcresult -destination "id=$PHONE" "$2" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES
     }
     { run_tests "iPhone 1" -skip-testing:RollcallTests/FoldTest && { run_tests "iPhone Duo" -only-testing:RollcallTests/FoldTest || run_tests "iPhone Duo" -only-testing:RollcallTests/FoldTest; }; } || {
-      xcrun xcresulttool get test-results tests --path build/test.xcresult | grep -A3 "Failure Message" | cut -c1-6000 || true
+      xcrun xcresulttool get test-results tests --path build/test.xcresult | grep -B12 -A6 "Failure Message" | cut -c1-6000 || true
       echo "--- what the app said"
       xcrun simctl boot "$PHONE" 2>/dev/null || true
       xcrun simctl spawn "$PHONE" log show --last 30m --style compact --predicate 'process == "Rollcall" AND (eventMessage CONTAINS[c] "python" OR eventMessage CONTAINS[c] "Traceback" OR eventMessage CONTAINS "Error" OR subsystem == "")' | cut -c1-400 | tail -150 || true
+      xcrun simctl shutdown all
       exit 1
-    } ;;
+    }
+    cat build/window-ios-notes.txt
+    xcrun simctl shutdown all ;; # they would slow down the packaging a lot
   ipa) # not signed: a tool such as AltStore or Sideloadly signs it with your own Apple account
     xcodebuild build -quiet -project Rollcall.xcodeproj -scheme Rollcall -configuration Release -sdk iphoneos -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO
     rm -rf build/ipa && mkdir -p build/ipa/Payload && cp -R build/dd/Build/Products/Release-iphoneos/Rollcall.app build/ipa/Payload/

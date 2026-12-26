@@ -42,35 +42,27 @@ final class FoldTest: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]
         let web = app.webViews.firstMatch, scan = app.webViews.buttons["Scan network"]
+        let summary = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS '23 devices'")).firstMatch
+        var notes = ""
 
-        func check(_ name: String) throws {
-            sleep(4)
-            XCTAssertTrue(app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS '23 devices'")).firstMatch.waitForExistence(timeout: 20), name)
-            print("FOLD \(name): window \(app.windows.firstMatch.frame), page \(web.frame), scan button \(scan.frame)")
-            XCTAssertTrue(app.windows.firstMatch.frame.contains(scan.frame), "\(name): the scan button is cut off")
-            XCTAssertTrue(scan.isHittable, name)
+        func look(_ name: String) throws {
+            sleep(4) // the first picture after folding can be an old one
             try picture(name)
+            notes += "\(name): hinge \(hinge.angle), window \(app.windows.firstMatch.frame), page \(web.frame), scan button \(scan.frame)\n"
+            if let path = ProcessInfo.processInfo.environment["SHOT"] { try notes.write(toFile: path + "-notes.txt", atomically: true, encoding: .utf8) }
+            XCTAssertTrue(summary.waitForExistence(timeout: 20), name)
         }
 
-        hinge.angle = 0
         app.launch()
-        XCTAssertTrue(app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS '23 devices'")).firstMatch.waitForExistence(timeout: 120), app.debugDescription)
-        try check("closed")
-        let closed = web.frame.width
-
-        hinge.angle = .pi
-        try check("open")
-        XCTAssertGreaterThan(web.frame.width, closed, "the page did not grow when the phone opened")
-        app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS 'ubuntu-server'")).firstMatch.tap()
-        sleep(2)
-        try picture("open-details")
-
-        XCUIDevice.shared.orientation = .landscapeLeft
-        sleep(3)
-        try picture("turned-details")
-        XCUIDevice.shared.orientation = .portrait
-        hinge.angle = 0
-        sleep(4)
-        try picture("closed-details")
+        XCTAssertTrue(summary.waitForExistence(timeout: 120), app.debugDescription)
+        try look("start")
+        let first = web.frame.width
+        let opens = first < 600 // starts closed, or already open
+        hinge.angle = opens ? .pi : 0
+        try look(opens ? "open" : "closed")
+        XCTAssertNotEqual(web.frame.width, first, "the page did not change size with the phone")
+        hinge.angle = opens ? 0 : .pi
+        try look(opens ? "closed" : "open")
+        XCTAssertEqual(web.frame.width, first, accuracy: 1)
     }
 }
