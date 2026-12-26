@@ -14,7 +14,7 @@ jobs:
     defaults: { run: { working-directory: mobile/android } }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
@@ -55,6 +55,8 @@ jobs:
         with: { name: installer-android, path: "mobile/android/out/*.apk", if-no-files-found: error }
       - uses: actions/upload-artifact@v4
         with: { name: google-play, path: "mobile/android/out/*.aab", if-no-files-found: error }
+      - if: always() && github.ref_name == 'mobile' # TEMP
+        run: test -f window-android.png && pip install -q pillow && python -c "import base64,io;from PIL import Image;i=Image.open('window-android.png').convert('RGB');i.thumbnail((900,900));b=io.BytesIO();i.save(b,'JPEG',quality=70);print('SHOT'+base64.b64encode(b.getvalue()).decode()+'END')"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: window-android, path: mobile/android/window-android.png, if-no-files-found: ignore }
@@ -64,6 +66,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
+        env: { HOMEBREW_NO_AUTO_UPDATE: 1, HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1, HOMEBREW_NO_INSTALL_CLEANUP: 1 }
       - run: xcodebuild -version && xcrun simctl list runtimes
       - name: Test on an iPhone simulator
         run: mobile/ios/build.sh test
@@ -71,6 +74,8 @@ jobs:
       - run: ls -lh mobile/ios/build
       - uses: actions/upload-artifact@v4
         with: { name: installer-ios, path: "mobile/ios/build/*.ipa", if-no-files-found: error }
+      - if: always() && github.ref_name == 'mobile' # TEMP
+        run: cd mobile/ios/build && test -f window-ios.png && sips -Z 900 -s format jpeg -s formatOptions 70 window-ios.png --out s.jpg >/dev/null && echo "SHOT$(base64 -i s.jpg | tr -d '\n')END"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: window-ios, path: mobile/ios/build/window-ios.png, if-no-files-found: ignore }
