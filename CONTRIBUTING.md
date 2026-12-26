@@ -85,7 +85,9 @@ GitHub tests both on an emulated phone. These repository secrets are used for re
 | Secret | What it is for |
 |---|---|
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` | Signs the Android app, so that people can update it |
-| `APPLE_KEY_P8`, `APPLE_KEY_ID`, `APPLE_ISSUER_ID`, `APPLE_TEAM_ID` | Optional. Sends the iPhone app to TestFlight |
+| `APPLE_KEY_P8`, `APPLE_KEY_ID`, `APPLE_ISSUER_ID`, `APPLE_TEAM_ID` | Optional. Makes the signed iPhone package for the App Store |
+
+With those in place, every build also has the store packages under **Artifacts**: `google-play` (.aab) for the Play Console and `app-store` (.ipa) for Transporter. To make them at any time, run **Build mobile apps** by hand from the Actions page.
 
 ## Build and release
 

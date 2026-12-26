@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: ./build.sh test | ipa | testflight      Needs a Mac with Xcode and XcodeGen.
+# Usage: ./build.sh test | ipa | store      Needs a Mac with Xcode and XcodeGen.
 set -euo pipefail
 cd "$(dirname "$0")"
 PYTHON=3.14-b14
@@ -8,7 +8,7 @@ if [ ! -d Python.xcframework ]; then
 fi
 python3 ../prepare.py
 ROLLCALL_VERSION=$(python3 -c "import json; print(json.load(open('../../desktop/package.json'))['version'])")
-export ROLLCALL_VERSION ROLLCALL_BUILD=${GITHUB_RUN_NUMBER:-1} APPLE_TEAM_ID=${APPLE_TEAM_ID:-}
+export ROLLCALL_VERSION ROLLCALL_BUILD=$(date -u +%Y%m%d%H%M) APPLE_TEAM_ID=${APPLE_TEAM_ID:-}
 xcodegen generate --quiet
 case "$1" in
   test)
@@ -25,9 +25,21 @@ case "$1" in
     xcodebuild build -quiet -project Rollcall.xcodeproj -scheme Rollcall -configuration Release -sdk iphoneos -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO
     rm -rf build/ipa && mkdir -p build/ipa/Payload && cp -R build/dd/Build/Products/Release-iphoneos/Rollcall.app build/ipa/Payload/
     (cd build/ipa && zip -qry "../Rollcall-$ROLLCALL_VERSION-ios-unsigned.ipa" Payload) ;;
-  testflight)
-    KEY=(-allowProvisioningUpdates -authenticationKeyPath "$APPLE_KEY_FILE" -authenticationKeyID "$APPLE_KEY_ID" -authenticationKeyIssuerID "$APPLE_ISSUER_ID")
-    xcodebuild archive -quiet -project Rollcall.xcodeproj -scheme Rollcall -destination generic/platform=iOS -archivePath build/Rollcall.xcarchive "${KEY[@]}"
-    printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string></dict></plist>' > build/export.plist
-    xcodebuild -exportArchive -archivePath build/Rollcall.xcarchive -exportOptionsPlist build/export.plist -exportPath build/export "${KEY[@]}" ;;
+  store) # signed with your Apple account, ready for Transporter
+    : "${APPLE_KEY_FILE:?}" "${APPLE_KEY_ID:?}" "${APPLE_ISSUER_ID:?}" "${APPLE_TEAM_ID:?}"
+    # The archive is left unsigned: signing it here would need a registered test phone. The export signs everything.
+    xcodebuild archive -quiet -project Rollcall.xcodeproj -scheme Rollcall -destination generic/platform=iOS -derivedDataPath build/dd -archivePath build/Rollcall.xcarchive CODE_SIGNING_ALLOWED=NO
+    cat > build/export.plist <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>method</key><string>app-store-connect</string>
+  <key>destination</key><string>export</string>
+  <key>signingStyle</key><string>automatic</string>
+  <key>teamID</key><string>$APPLE_TEAM_ID</string>
+  <key>manageAppVersionAndBuildNumber</key><false/>
+</dict></plist>
+PLIST
+    xcodebuild -exportArchive -archivePath build/Rollcall.xcarchive -exportOptionsPlist build/export.plist -exportPath build/store \
+      -allowProvisioningUpdates -authenticationKeyPath "$APPLE_KEY_FILE" -authenticationKeyID "$APPLE_KEY_ID" -authenticationKeyIssuerID "$APPLE_ISSUER_ID"
+    mv build/store/*.ipa "build/store/Rollcall-$ROLLCALL_VERSION-app-store.ipa" ;;
 esac

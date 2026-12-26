@@ -52,6 +52,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: installer-android, path: "mobile/android/out/*.apk", if-no-files-found: error }
       - uses: actions/upload-artifact@v4
+        if: env.ANDROID_KEYSTORE != '' # Google Play refuses a test signature
         with: { name: google-play, path: "mobile/android/out/*.aab", if-no-files-found: error }
       - uses: actions/upload-artifact@v4
         if: always()
@@ -74,14 +75,16 @@ jobs:
       - run: ls -lh mobile/ios/build
       - uses: actions/upload-artifact@v4
         with: { name: installer-ios, path: "mobile/ios/build/*.ipa", if-no-files-found: error }
-      - name: Send to TestFlight, if this repository has an Apple key
-        if: startsWith(github.ref, 'refs/tags/v') && env.APPLE_KEY_ID != ''
-        continue-on-error: true # a problem at Apple must not stop the release of the other apps
+      - name: Make the App Store package, if this repository has an Apple key
+        if: env.APPLE_KEY_ID != '' && github.event_name != 'pull_request'
+        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') }} # a problem at Apple must not stop the release of the other apps
         env: { KEY: "${{ secrets.APPLE_KEY_P8 }}" }
         run: |
           export APPLE_KEY_FILE="$RUNNER_TEMP/apple.p8"
-          printf '%s' "$KEY" > "$APPLE_KEY_FILE"
-          mobile/ios/build.sh testflight
+          printf '%s\n' "$KEY" > "$APPLE_KEY_FILE"
+          mobile/ios/build.sh store
+      - uses: actions/upload-artifact@v4
+        with: { name: app-store, path: "mobile/ios/build/store/*.ipa", if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: window-ios, path: mobile/ios/build/window-ios.png, if-no-files-found: ignore }
