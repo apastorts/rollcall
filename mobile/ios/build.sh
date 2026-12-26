@@ -6,6 +6,8 @@ PYTHON=3.14-b14
 if [ ! -d Python.xcframework ]; then
   curl --fail --silent --show-error --location --retry 3 "https://github.com/beeware/Python-Apple-support/releases/download/$PYTHON/Python-${PYTHON%-*}-iOS-support.${PYTHON#*-}.tar.gz" | tar xz Python.xcframework
 fi
+# Python labels each of its parts as an app. Apple's upload tools can then mistake one for Rollcall and show no icon.
+for LABEL in Python.xcframework/build/*-dylib-Info-template.plist; do plutil -replace CFBundlePackageType -string FMWK "$LABEL"; done
 python3 ../prepare.py
 ROLLCALL_VERSION=$(python3 -c "import json; print(json.load(open('../../desktop/package.json'))['version'])")
 export ROLLCALL_VERSION ROLLCALL_BUILD=$(date -u +%Y%m%d%H%M) APPLE_TEAM_ID=${APPLE_TEAM_ID:-}
@@ -47,5 +49,6 @@ PLIST
     PLIST=build/look/Payload/Rollcall.app/Info.plist
     echo "SDK $(plutil -extract DTSDKName raw "$PLIST"), icon $(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$PLIST"), build $(plutil -extract CFBundleVersion raw "$PLIST")"
     mkdir -p ~/.appstoreconnect/private_keys && cp "$APPLE_KEY_FILE" ~/.appstoreconnect/private_keys/"AuthKey_$APPLE_KEY_ID.p8"
-    xcrun altool --validate-app -f build/store/*.ipa -t ios --apiKey "$APPLE_KEY_ID" --apiIssuer "$APPLE_ISSUER_ID" ;;
+    xcrun altool --validate-app -f build/store/*.ipa -t ios --apiKey "$APPLE_KEY_ID" --apiIssuer "$APPLE_ISSUER_ID" 2>&1 | tee build/apple.txt
+    if grep -q "ERROR" build/apple.txt; then exit 1; fi ;; # altool can end without an error code
 esac
