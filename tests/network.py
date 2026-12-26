@@ -40,7 +40,7 @@ def scan():
     for d in found.values():
         print(d["ip"], d["type"], repr(d["found_name"]), d["model"], d["sources"])
     types = {ip: d["type"] for ip, d in found.items()}
-    assert types == {"1": "router", "10": "phone", "20": "nas", "45": "speaker", "61": "camera"}, types
+    assert types == {"1": "router", "10": "phone", "20": "nas", "45": "speaker", "61": "camera", "142": "unknown"}, types
     assert not any(d["mac"] for d in found.values())
     assert found["20"]["found_name"] == "Storage & Backup" and found["45"]["model"] == "Sonos One" and found["61"]["found_name"] == "Front Door"
     print("The iPhone way of scanning finds and names them too")
