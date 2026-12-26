@@ -2,8 +2,6 @@ name: Build mobile apps
 on:
   workflow_call:
   workflow_dispatch:
-  push:
-    branches: [mobile]
 
 permissions:
   contents: read
@@ -55,14 +53,16 @@ jobs:
         with: { name: installer-android, path: "mobile/android/out/*.apk", if-no-files-found: error }
       - uses: actions/upload-artifact@v4
         with: { name: google-play, path: "mobile/android/out/*.aab", if-no-files-found: error }
-      - if: always() && github.ref_name == 'mobile' # TEMP
-        run: test -f window-android.png && pip install -q pillow && python -c "import base64,io;from PIL import Image;i=Image.open('window-android.png').convert('RGB');i.thumbnail((900,900));b=io.BytesIO();i.save(b,'JPEG',quality=70);print('SHOT'+base64.b64encode(b.getvalue()).decode()+'END')"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: window-android, path: mobile/android/window-android.png, if-no-files-found: ignore }
 
   ios:
     runs-on: macos-15
+    env:
+      APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+      APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
@@ -74,8 +74,14 @@ jobs:
       - run: ls -lh mobile/ios/build
       - uses: actions/upload-artifact@v4
         with: { name: installer-ios, path: "mobile/ios/build/*.ipa", if-no-files-found: error }
-      - if: always() && github.ref_name == 'mobile' # TEMP
-        run: cd mobile/ios/build && test -f window-ios.png && sips -Z 900 -s format jpeg -s formatOptions 70 window-ios.png --out s.jpg >/dev/null && echo "SHOT$(base64 -i s.jpg | tr -d '\n')END"
+      - name: Send to TestFlight, if this repository has an Apple key
+        if: startsWith(github.ref, 'refs/tags/v') && env.APPLE_KEY_ID != ''
+        continue-on-error: true # a problem at Apple must not stop the release of the other apps
+        env: { KEY: "${{ secrets.APPLE_KEY_P8 }}" }
+        run: |
+          export APPLE_KEY_FILE="$RUNNER_TEMP/apple.p8"
+          printf '%s' "$KEY" > "$APPLE_KEY_FILE"
+          mobile/ios/build.sh testflight
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: window-ios, path: mobile/ios/build/window-ios.png, if-no-files-found: ignore }

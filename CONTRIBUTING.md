@@ -27,6 +27,7 @@ For the desktop window you also need Node 22:
 | `demo.py` | The made-up devices |
 | `web/` | The interface: plain HTML, CSS and JavaScript, with no build step |
 | `desktop/` | The Electron app that starts the scanner and shows its page |
+| `mobile/` | The Android and iPhone apps. `mobile.py` runs the same scanner and page inside them |
 | `assets/oui.tsv.gz` | Which maker owns each MAC address prefix |
 | `tests/` | Tests for the logic, the interface and a real scan |
 | `scripts/smoke.py` | Checks a built scanner. Runs in GitHub Actions |
@@ -70,6 +71,21 @@ Open an issue with your system, how you run Rollcall (app, Python or Docker), wh
 For a security problem, don't open an issue. Use **Security > Report a vulnerability** on GitHub.
 
 By contributing, you agree that your work is shared under the [GPL-2.0 licence](LICENSE).
+
+## Phone apps
+
+The phone apps contain Python, the scanner and the page, and show it in a window of their own. `scanner.HOST` tells the scanner which Wi-Fi network the phone is on, because Python cannot look that up there.
+
+    python3 mobile/prepare.py                                    # copy the shared code in, before every build
+    cd mobile/android && gradle assembleDebug                    # needs the Android SDK and Python 3.13
+    mobile/ios/build.sh test                                     # needs a Mac with Xcode and XcodeGen
+
+GitHub tests both on an emulated phone. These repository secrets are used for releases:
+
+| Secret | What it is for |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` | Signs the Android app, so that people can update it |
+| `APPLE_KEY_P8`, `APPLE_KEY_ID`, `APPLE_ISSUER_ID`, `APPLE_TEAM_ID` | Optional. Sends the iPhone app to TestFlight |
 
 ## Build and release
 

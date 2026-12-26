@@ -31,11 +31,17 @@ Download the file for your system from [Releases](https://github.com/apastorts/r
 | Mac with Intel | `mac-x64.dmg` |
 | Ubuntu or Debian | `linux-amd64.deb`, then `sudo apt install ./FILE` |
 | Other Linux | `linux-x86_64.AppImage` |
+| Android 7 or newer, 64-bit | `android.apk` |
+| iPhone and iPad | `ios-unsigned.ipa`, see below |
 
 The apps are not signed with a paid certificate, so your system warns you the first time:
 
 - **Windows:** choose **More info**, then **Run anyway**.
 - **Mac:** try to open it once, then go to **System Settings > Privacy & Security** and choose **Open Anyway**. Allow access to devices on your local network when asked.
+- **Android:** open the file on your phone and allow your browser or file manager to install apps when asked.
+- **iPhone and iPad:** Apple does not let you install a downloaded file directly. A tool such as [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) can sign it with your own Apple account. With a free account it has to be renewed every 7 days. Allow access to devices on your local network when asked.
+
+**What phones can't do:** Android and iOS keep MAC addresses from apps, so the phone apps show the maker only when a device says it, and list only the devices that answered the last scan, plus any you renamed. For the full picture, use Rollcall on a computer.
 
 ## Other ways to run it
 
