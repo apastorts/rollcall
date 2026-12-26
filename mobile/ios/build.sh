@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: ./build.sh test | ipa | store      Needs a Mac with Xcode and XcodeGen.
+# Usage: ./build.sh test | test-duo | ipa | store      Needs a Mac with Xcode and XcodeGen.
 set -euo pipefail
 cd "$(dirname "$0")"
 PYTHON=3.14-b14
@@ -17,25 +17,28 @@ ROLLCALL_VERSION=$(python3 -c "import json; print(json.load(open('../../desktop/
 export ROLLCALL_VERSION ROLLCALL_BUILD=$(date -u +%Y%m%d%H%M) APPLE_TEAM_ID=${APPLE_TEAM_ID:-}
 xcodegen generate --quiet
 case "$1" in
-  test)
-    find_phone() { xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('$1')][-1])"; }
-    run_tests() { # name of the phone, then the tests to run or skip
-      PHONE=$(find_phone "$1")
-      rm -rf build/test.xcresult
-      xcrun simctl shutdown all
-      xcrun simctl bootstatus "$PHONE" -b >/dev/null # the first start takes minutes, longer than a test waits
-      TEST_RUNNER_SHOT="$PWD/build/window-ios" xcodebuild test -quiet -project Rollcall.xcodeproj -scheme Rollcall -derivedDataPath build/dd -resultBundlePath build/test.xcresult -destination "id=$PHONE" "$2" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES
-    }
-    { run_tests "iPhone 1" -skip-testing:RollcallTests/FoldTest && { run_tests "iPhone Duo" -only-testing:RollcallTests/FoldTest || run_tests "iPhone Duo" -only-testing:RollcallTests/FoldTest; }; } || {
-      xcrun xcresulttool get test-results tests --path build/test.xcresult | grep -B12 -A6 "Failure Message" | cut -c1-6000 || true
+  test|test-duo)
+    NAME="iPhone 1" TESTS=-skip-testing:RollcallTests/FoldTest
+    if [ "$1" = test-duo ]; then
+      NAME="iPhone Duo" TESTS=-only-testing:RollcallTests/FoldTest
+      # Tests can fold the phone from iOS 27.3 on
+      xcrun simctl list runtimes | grep -q "iOS 27\.[3-9]" || xcodebuild -downloadPlatform iOS | tail -1
+      RUNTIME=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; print([r['identifier'] for r in json.load(sys.stdin)['runtimes'] if r['isAvailable'] and any(d['name'] == 'iPhone Duo' for d in r['supportedDeviceTypes'])][-1])")
+      xcrun simctl list devices "$RUNTIME" 2>/dev/null | grep -q "iPhone Duo" || xcrun simctl create "iPhone Duo" "iPhone Duo" "$RUNTIME"
+    fi
+    PHONE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('$NAME')][-1])")
+    xcrun simctl list devices | grep "$PHONE"
+    xcrun simctl bootstatus "$PHONE" -b >/dev/null # the first start takes minutes, longer than a test waits
+    rm -rf build/test.xcresult
+    TEST_RUNNER_SHOT="$PWD/build/window-ios" xcodebuild test -quiet -project Rollcall.xcodeproj -scheme Rollcall -derivedDataPath build/dd -resultBundlePath build/test.xcresult -destination "id=$PHONE" "$TESTS" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES || {
+      xcrun xcresulttool get test-results tests --path build/test.xcresult | grep -B2 -A6 "Failure Message" | cut -c1-6000 || true
+      cat build/window-ios-notes.txt 2>/dev/null || true
       echo "--- what the app said"
-      xcrun simctl boot "$PHONE" 2>/dev/null || true
       xcrun simctl spawn "$PHONE" log show --last 30m --style compact --predicate 'process == "Rollcall" AND (eventMessage CONTAINS[c] "python" OR eventMessage CONTAINS[c] "Traceback" OR eventMessage CONTAINS "Error" OR subsystem == "")' | cut -c1-400 | tail -150 || true
-      xcrun simctl shutdown all
       exit 1
     }
-    cat build/window-ios-notes.txt
-    xcrun simctl shutdown all ;; # they would slow down the packaging a lot
+    cat build/window-ios-notes.txt 2>/dev/null || true
+    xcrun simctl shutdown all ;; # it would slow down the packaging a lot
   ipa) # not signed: a tool such as AltStore or Sideloadly signs it with your own Apple account
     xcodebuild build -quiet -project Rollcall.xcodeproj -scheme Rollcall -configuration Release -sdk iphoneos -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO
     rm -rf build/ipa && mkdir -p build/ipa/Payload && cp -R build/dd/Build/Products/Release-iphoneos/Rollcall.app build/ipa/Payload/

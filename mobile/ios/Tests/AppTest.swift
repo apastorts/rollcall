@@ -53,16 +53,27 @@ final class FoldTest: XCTestCase {
             XCTAssertTrue(summary.waitForExistence(timeout: 20), name)
         }
 
+        func open(_ device: String) {
+            app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", device)).firstMatch.tap()
+        }
+
+        hinge.angle = 0
         app.launch()
         XCTAssertTrue(summary.waitForExistence(timeout: 120), app.debugDescription)
-        try look("start")
-        let first = web.frame.width
-        let opens = first < 600 // starts closed, or already open
-        hinge.angle = opens ? .pi : 0
-        try look(opens ? "open" : "closed")
-        XCTAssertNotEqual(web.frame.width, first, "the page did not change size with the phone")
-        hinge.angle = opens ? 0 : .pi
-        try look(opens ? "closed" : "open")
-        XCTAssertEqual(web.frame.width, first, accuracy: 1)
+        try look("closed")
+        let closed = web.frame.width
+
+        hinge.angle = .pi
+        try look("open")
+        XCTAssertGreaterThan(web.frame.width, closed, "the page did not grow when the phone opened")
+        open("homeassistant")
+        try look("open-details")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        try look("turned-details")
+        XCUIDevice.shared.orientation = .portrait
+
+        hinge.angle = 0
+        try look("closed-details")
+        XCTAssertEqual(web.frame.width, closed, accuracy: 1)
     }
 }
