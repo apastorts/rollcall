@@ -59,7 +59,7 @@ jobs:
         with: { name: window-android, path: mobile/android/window-android.png, if-no-files-found: ignore }
 
   ios:
-    runs-on: macos-15
+    runs-on: xcode-27
     env:
       APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
       APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
@@ -68,11 +68,11 @@ jobs:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
         env: { HOMEBREW_NO_AUTO_UPDATE: 1, HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1, HOMEBREW_NO_INSTALL_CLEANUP: 1 }
-      - name: Use the newest Xcode 26, which Apple requires for uploads
+      - name: Use the newest Xcode 27, which knows the iPhone Duo
         run: |
-          sudo xcode-select --switch "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          sudo xcode-select --switch "$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
           xcodebuild -version && xcodebuild -showsdks | grep -i "iphoneos" && xcrun simctl list runtimes
-      - name: Test on an iPhone simulator
+      - name: Test on an iPhone and on a folding iPhone Duo
         run: mobile/ios/build.sh test
       - run: mobile/ios/build.sh ipa
       - run: ls -lh mobile/ios/build
@@ -90,4 +90,4 @@ jobs:
         with: { name: app-store, path: "mobile/ios/build/store/*.ipa", if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: window-ios, path: mobile/ios/build/window-ios.png, if-no-files-found: ignore }
+        with: { name: window-ios, path: "mobile/ios/build/window-ios*.png", if-no-files-found: ignore }

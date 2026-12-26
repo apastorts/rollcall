@@ -78,7 +78,7 @@ The phone apps contain Python, the scanner and the page, and show it in a window
 
     python3 mobile/prepare.py                                    # copy the shared code in, before every build
     cd mobile/android && gradle assembleDebug                    # needs the Android SDK and Python 3.13
-    mobile/ios/build.sh test                                     # needs a Mac with Xcode and XcodeGen
+    mobile/ios/build.sh test                                     # needs a Mac with Xcode 27.3 or newer, XcodeGen and the iPhone Duo simulator
 
 GitHub tests both on an emulated phone. These repository secrets are used for releases:
 

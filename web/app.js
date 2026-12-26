@@ -23,7 +23,7 @@ const WEB_PORTS = new Set([80, 81, 443, 3000, 3001, 5000, 5001, 8000, 8006, 8008
 
 const $ = (id) => document.getElementById(id);
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-const narrow = matchMedia("(max-width: 64rem)");
+const narrow = matchMedia("(max-width: 56rem)");
 const devices = new Map();
 const rows = new Map();
 let cells = [], net = null, cidr = null, block = 0, scanning = null, lastScan = null, networks = [];

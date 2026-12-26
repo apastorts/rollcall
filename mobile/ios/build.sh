@@ -8,15 +8,23 @@ if [ ! -d Python.xcframework ]; then
 fi
 # Python labels each of its parts as an app. Apple's upload tools can then mistake one for Rollcall and show no icon.
 for LABEL in Python.xcframework/build/*-dylib-Info-template.plist; do plutil -replace CFBundlePackageType -string FMWK "$LABEL"; done
+# Python's _ssl and _hashlib contain OpenSSL, and Apple wants OpenSSL's privacy file next to each of them.
+for MODULES in Python.xcframework/*/lib-*/python3.*/lib-dynload; do
+  for MODULE in _ssl _hashlib; do cp openssl.xcprivacy "$MODULES/$MODULE.xcprivacy"; done
+done
 python3 ../prepare.py
 ROLLCALL_VERSION=$(python3 -c "import json; print(json.load(open('../../desktop/package.json'))['version'])")
 export ROLLCALL_VERSION ROLLCALL_BUILD=$(date -u +%Y%m%d%H%M) APPLE_TEAM_ID=${APPLE_TEAM_ID:-}
 xcodegen generate --quiet
 case "$1" in
   test)
-    PHONE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('iPhone 1')][-1])")
-    rm -rf build/test.xcresult
-    TEST_RUNNER_SHOT="$PWD/build/window-ios.png" xcodebuild test -quiet -project Rollcall.xcodeproj -scheme Rollcall -derivedDataPath build/dd -resultBundlePath build/test.xcresult -destination "id=$PHONE" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES || {
+    find_phone() { xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('$1')][-1])"; }
+    run_tests() { # name of the phone, then the tests to run or skip
+      PHONE=$(find_phone "$1")
+      rm -rf build/test.xcresult
+      TEST_RUNNER_SHOT="$PWD/build/window-ios" xcodebuild test -quiet -project Rollcall.xcodeproj -scheme Rollcall -derivedDataPath build/dd -resultBundlePath build/test.xcresult -destination "id=$PHONE" "$2" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES
+    }
+    { run_tests "iPhone 1" -skip-testing:RollcallTests/FoldTest && run_tests "iPhone Duo" -only-testing:RollcallTests/FoldTest; } || {
       xcrun xcresulttool get test-results tests --path build/test.xcresult | grep -A3 "Failure Message" | cut -c1-6000 || true
       echo "--- what the app said"
       xcrun simctl boot "$PHONE" 2>/dev/null || true
@@ -47,6 +55,7 @@ PLIST
     # Look inside, then let Apple check it the way Transporter does. This does not upload a build.
     rm -rf build/look && unzip -q build/store/*.ipa -d build/look
     PLIST=build/look/Payload/Rollcall.app/Info.plist
+    for MODULE in _ssl _hashlib; do plutil -lint "build/look/Payload/Rollcall.app/Frameworks/$MODULE.framework/PrivacyInfo.xcprivacy"; done # Apple's check below misses this one
     echo "SDK $(plutil -extract DTSDKName raw "$PLIST"), icon $(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$PLIST"), build $(plutil -extract CFBundleVersion raw "$PLIST")"
     mkdir -p ~/.appstoreconnect/private_keys && cp "$APPLE_KEY_FILE" ~/.appstoreconnect/private_keys/"AuthKey_$APPLE_KEY_ID.p8"
     xcrun altool --validate-app -f build/store/*.ipa -t ios --apiKey "$APPLE_KEY_ID" --apiIssuer "$APPLE_ISSUER_ID" 2>&1 | tee build/apple.txt

@@ -72,7 +72,8 @@ main:focus, .detail:focus { outline: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: fixed; left: 1rem; top: -4rem; z-index: 50; background: var(--call); color: var(--tag-ink); padding: .5rem .875rem; border-radius: 8px; }
 .skip:focus { top: 1rem; }
-.wrap { width: min(100% - 2.5rem, 84rem); margin-inline: auto; }
+/* --left and --right keep clear of the notch, and of the status bar down the side of a folding iPhone */
+.wrap { --edge: 1.25rem; --left: max(var(--edge), env(safe-area-inset-left)); --right: max(var(--edge), env(safe-area-inset-right)); max-width: calc(84rem + var(--left) + var(--right)); margin-inline: auto; padding-inline: var(--left) var(--right); }
 .mono { font-family: var(--mono); font-size: .9em; }
 
 /* ---------- the board */
@@ -128,7 +129,7 @@ h1 { display: flex; align-items: center; gap: .625rem; font-size: 1.375rem; font
 .progress i { display: block; height: 100%; background: var(--call); transform: scaleX(0); transform-origin: left; transition: transform .35s var(--out); }
 
 /* ---------- tools */
-main { padding: 1.25rem 0 4rem; }
+main { padding-block: 1.25rem 4rem; }
 .alert { background: var(--bad-bg); color: var(--bad); padding: .75rem 1rem; border-radius: 10px; margin-bottom: 1rem; }
 .tools { display: flex; justify-content: space-between; gap: .75rem 1.5rem; flex-wrap: wrap; align-items: center; margin-bottom: .75rem; }
 .filters { display: flex; flex-wrap: wrap; gap: .25rem; }
@@ -214,17 +215,21 @@ select { border-radius: 9px; }
 .detail .note { color: var(--soft); max-width: 60ch; }
 .scrim { display: none; }
 
-.toast { position: fixed; left: 50%; bottom: calc(1.25rem + env(safe-area-inset-bottom)); z-index: 40; background: var(--ink); color: var(--page); border-radius: 9px; padding: .625rem 1rem; transform: translate(-50%, 200%); transition: transform .35s var(--out); pointer-events: none; visibility: hidden; }
+.toast { position: fixed; left: calc((100% + env(safe-area-inset-left) - env(safe-area-inset-right)) / 2); bottom: calc(1.25rem + env(safe-area-inset-bottom)); z-index: 40; background: var(--ink); color: var(--page); border-radius: 9px; padding: .625rem 1rem; transform: translate(-50%, 200%); transition: transform .35s var(--out); pointer-events: none; visibility: hidden; }
 .toast.show { transform: translate(-50%, 0); visibility: visible; }
 
-@media (max-width: 64rem) {
+/* an open folding iPhone: the gap between the list and the details falls on the fold */
+@media (min-width: 56.01rem) and (max-width: 64rem) {
+  .split.open { grid-template-columns: minmax(0, 1fr) 23.25rem; gap: 2.5rem; }
+}
+@media (max-width: 56rem) {
   .split.open { grid-template-columns: minmax(0, 1fr); }
   .scrim { display: block; position: fixed; inset: 0; background: rgb(6 20 16 / .5); z-index: 20; animation: fade .2s; }
-  .detail { position: fixed; z-index: 21; inset: auto 0 0 0; top: auto; width: min(100%, 40rem); margin-inline: auto; max-height: 86dvh; border-radius: 18px 18px 0 0; padding-bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
+  .detail { position: fixed; z-index: 21; inset: auto env(safe-area-inset-right) 0 env(safe-area-inset-left); width: auto; max-width: 40rem; margin-inline: auto; max-height: 86dvh; border-radius: 18px 18px 0 0; padding-bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
 }
 @keyframes fade { from { opacity: 0; } }
 @media (max-width: 48rem) {
-  .wrap { width: calc(100% - 2rem); }
+  .wrap { --edge: 1rem; }
   .bar { flex-wrap: wrap; gap: .25rem 1rem; }
   .net { order: 3; width: 100%; }
   #pointer { display: none; }
@@ -239,6 +244,9 @@ select { border-radius: 9px; }
   .search { flex: 1 1 100%; height: 2.75rem; }
   .search input { width: 100%; font-size: 1rem; }
   #export { margin-left: auto; }
+}
+@media (min-width: 34rem) and (max-width: 48rem) { /* lower cells, so the board leaves room for the list */
+  .cell { aspect-ratio: 8 / 5; font-size: .6875rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

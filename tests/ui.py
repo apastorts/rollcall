@@ -49,6 +49,16 @@ try:
         assert phone.evaluate("() => document.documentElement.scrollWidth") <= 390, "the page is wider than a phone"
         phone.locator(".row button").first.click()
         expect(phone.locator("#detail")).to_be_visible()
+
+        # an open folding iPhone shows the list and the details side by side; turned, the details slide over
+        for width, height, beside in ((951, 669, True), (669, 951, False)):
+            fold = browser.new_page(viewport={"width": width, "height": height})
+            watch(fold)
+            fold.goto(URL)
+            fold.locator(".row button").first.click()
+            expect(fold.locator("#detail")).to_be_visible()
+            assert fold.evaluate("() => document.documentElement.scrollWidth") <= width, "the page is wider than the screen"
+            assert fold.locator("#scrim").is_visible() != beside
         browser.close()
 finally:
     server.kill()

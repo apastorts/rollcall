@@ -32,7 +32,7 @@ Download the file for your system from [Releases](https://github.com/apastorts/r
 | Ubuntu or Debian | `linux-amd64.deb`, then `sudo apt install ./FILE` |
 | Other Linux | `linux-x86_64.AppImage` |
 | Android 7 or newer, 64-bit | `android.apk` |
-| iPhone and iPad | `ios-unsigned.ipa`, see below |
+| iPhone, iPhone Duo and iPad | `ios-unsigned.ipa`, see below |
 
 The apps are not signed with a paid certificate, so your system warns you the first time:
 
