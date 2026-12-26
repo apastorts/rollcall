@@ -18,7 +18,7 @@
 
 Rollcall calls every address on your network and shows who answers: name, type, IP address, MAC address, maker, model, reply time and open services. Click a device to see everything about it, rename it or open its web page. You can search, filter and export the list to a spreadsheet.
 
-Everything stays on your computer. There is no account and no tracking, and it works without internet.
+Your results stay on your device. There is no account and no tracking, and it works without internet. Read the [privacy policy](PRIVACY.md).
 
 ## Install
 
