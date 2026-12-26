@@ -12,7 +12,7 @@ export ROLLCALL_VERSION ROLLCALL_BUILD=${GITHUB_RUN_NUMBER:-1} APPLE_TEAM_ID=${A
 xcodegen generate --quiet
 case "$1" in
   test)
-    PHONE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('iPhone')][-1])")
+    PHONE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('iPhone 1')][-1])")
     rm -rf build/test.xcresult
     TEST_RUNNER_SHOT="$PWD/build/window-ios.png" xcodebuild test -quiet -project Rollcall.xcodeproj -scheme Rollcall -derivedDataPath build/dd -resultBundlePath build/test.xcresult -destination "id=$PHONE" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES || {
       xcrun xcresulttool get test-results tests --path build/test.xcresult | grep -A3 "Failure Message" | cut -c1-6000 || true

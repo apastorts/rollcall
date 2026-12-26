@@ -76,16 +76,15 @@ static PyObject *initHost(void) { return PyModule_Create(&hostModule); }
     config.write_bytecode = 0;
     config.install_signal_handlers = 1; // also stops a closed connection from ending the app
     status = PyConfig_SetBytesString(&config, &config.home, [bundle stringByAppendingPathComponent:@"python"].fileSystemRepresentation);
-    if (!PyStatus_Exception(status)) status = PyConfig_Read(&config);
-    if (!PyStatus_Exception(status)) {
-        wchar_t *code = Py_DecodeLocale([bundle stringByAppendingPathComponent:@"app"].fileSystemRepresentation, NULL);
-        status = PyWideStringList_Append(&config.module_search_paths, code);
-        PyMem_RawFree(code);
-    }
     if (!PyStatus_Exception(status)) status = Py_InitializeFromConfig(&config);
     NSString *problem = PyStatus_Exception(status) ? @(status.err_msg ?: "Python could not start") : nil;
     PyConfig_Clear(&config);
-    if (!problem) PyEval_SaveThread(); // let other threads use Python
+    if (!problem) {
+        PyObject *code = PyUnicode_FromString([bundle stringByAppendingPathComponent:@"app"].fileSystemRepresentation);
+        PyList_Insert(PySys_GetObject("path"), 0, code); // where mobile.py and the scanner are
+        Py_XDECREF(code);
+        PyEval_SaveThread(); // let other threads use Python
+    }
     return problem;
 }
 
