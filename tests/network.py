@@ -33,6 +33,18 @@ def scan():
     assert camera["found_name"] == "Front Door"
     print("The scan found every device")
 
+    # The same network as an iPhone sees it: no hardware addresses and no calls to a whole group.
+    scanner.HOST = lambda: {"name": "iPhone", "gateway": "192.168.50.1", "networks": [{"name": "en0", "ip": "192.168.50.10", "prefix": 24}]}
+    scanner.MULTICAST = False
+    found = {d["ip"].rsplit(".", 1)[1]: d for d in asyncio.run(scanner.scan(ipaddress.ip_network(net), lambda *a: None))}
+    for d in found.values():
+        print(d["ip"], d["type"], repr(d["found_name"]), d["model"], d["sources"])
+    types = {ip: d["type"] for ip, d in found.items()}
+    assert types == {"1": "router", "10": "phone", "20": "nas", "45": "speaker", "61": "camera"}, types
+    assert not any(d["mac"] for d in found.values())
+    assert found["20"]["found_name"] == "Storage & Backup" and found["45"]["model"] == "Sonos One" and found["61"]["found_name"] == "Front Door"
+    print("The iPhone way of scanning finds and names them too")
+
 
 def main():
     helpers = []
