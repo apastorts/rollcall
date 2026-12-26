@@ -1,11 +1,9 @@
 import XCTest
 
-/// Takes a picture of every screen that is on. A folding iPhone has two.
-@MainActor func picture(_ name: String) throws {
+/// Takes a picture of the app, on whichever screen it is.
+@MainActor func picture(_ app: XCUIApplication, _ name: String) throws {
     guard let path = ProcessInfo.processInfo.environment["SHOT"] else { return }
-    for (number, screen) in XCUIScreen.screens.enumerated() {
-        try screen.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(path)-\(name)-\(number).png"))
-    }
+    try app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(path)-\(name).png"))
 }
 
 /// Opens the app on an iPhone simulator.
@@ -22,7 +20,7 @@ final class AppTest: XCTestCase {
     @MainActor func testDemoShowsEveryDevice() throws {
         let app = open(["--demo"], waitFor: "23 devices on your network")
         sleep(3)
-        try picture("phone")
+        try picture(app, "phone")
         XCUIDevice.shared.press(.home)
         sleep(3)
         app.activate()
@@ -47,7 +45,7 @@ final class FoldTest: XCTestCase {
 
         func look(_ name: String) throws {
             sleep(4) // the first picture after folding can be an old one
-            try picture(name)
+            try picture(app, name)
             notes += "\(name): hinge \(hinge.angle), window \(app.windows.firstMatch.frame), page \(web.frame), scan button \(scan.frame)\n"
             if let path = ProcessInfo.processInfo.environment["SHOT"] { try notes.write(toFile: path + "-notes.txt", atomically: true, encoding: .utf8) }
             XCTAssertTrue(summary.waitForExistence(timeout: 20), name)
