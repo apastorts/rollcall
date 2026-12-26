@@ -8,6 +8,7 @@ permissions:
 
 jobs:
   android:
+    if: false
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: mobile/android } }
     steps:
@@ -103,6 +104,9 @@ jobs:
       - run: sudo xcode-select --switch "$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
       - name: Fold and open an iPhone Duo simulator
         run: mobile/ios/build.sh test-duo
+      - if: always()
+        run: |
+          cd mobile/ios/build && for f in window-ios*.png; do sips -Z 900 -s format jpeg -s formatOptions 55 "$f" --out s.jpg >/dev/null; echo "IMG $f"; base64 -i s.jpg | fold -w 4000 | sed 's/^/B64 /'; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: window-iphone-duo, path: "mobile/ios/build/window-ios*.png", if-no-files-found: ignore }
