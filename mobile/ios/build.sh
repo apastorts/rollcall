@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: ./build.sh test | test-duo | ipa | store      Needs a Mac with Xcode and XcodeGen.
+# Usage: ./build.sh test | test-duo | store      Needs a Mac with Xcode and XcodeGen.
 set -euo pipefail
 cd "$(dirname "$0")"
 PYTHON=3.14-b14
@@ -39,11 +39,7 @@ case "$1" in
     }
     cat build/window-ios-notes.txt 2>/dev/null || true
     xcrun simctl shutdown all ;; # it would slow down the packaging a lot
-  ipa) # not signed: a tool such as AltStore or Sideloadly signs it with your own Apple account
-    xcodebuild build -quiet -project Rollcall.xcodeproj -scheme Rollcall -configuration Release -sdk iphoneos -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO
-    rm -rf build/ipa && mkdir -p build/ipa/Payload && cp -R build/dd/Build/Products/Release-iphoneos/Rollcall.app build/ipa/Payload/
-    (cd build/ipa && zip -qry "../Rollcall-$ROLLCALL_VERSION-ios-unsigned.ipa" Payload) ;;
-  store) # signed with your Apple account, ready for Transporter
+  store) # signed with your Apple account, ready for App Store Connect
     : "${APPLE_KEY_FILE:?}" "${APPLE_KEY_ID:?}" "${APPLE_ISSUER_ID:?}" "${APPLE_TEAM_ID:?}"
     # The archive is left unsigned: signing it here would need a registered test phone. The export signs everything.
     xcodebuild archive -quiet -project Rollcall.xcodeproj -scheme Rollcall -destination generic/platform=iOS -derivedDataPath build/dd -archivePath build/Rollcall.xcarchive CODE_SIGNING_ALLOWED=NO
@@ -60,12 +56,16 @@ PLIST
     xcodebuild -exportArchive -archivePath build/Rollcall.xcarchive -exportOptionsPlist build/export.plist -exportPath build/store \
       -allowProvisioningUpdates -authenticationKeyPath "$APPLE_KEY_FILE" -authenticationKeyID "$APPLE_KEY_ID" -authenticationKeyIssuerID "$APPLE_ISSUER_ID"
     mv build/store/*.ipa "build/store/Rollcall-$ROLLCALL_VERSION-app-store.ipa"
-    # Look inside, then let Apple check it the way Transporter does. This does not upload a build.
+    # Look inside, then let Apple check it the way App Store Connect does.
     rm -rf build/look && unzip -q build/store/*.ipa -d build/look
     PLIST=build/look/Payload/Rollcall.app/Info.plist
     for MODULE in _ssl _hashlib; do plutil -lint "build/look/Payload/Rollcall.app/Frameworks/$MODULE.framework/PrivacyInfo.xcprivacy"; done # Apple's check below misses this one
     echo "SDK $(plutil -extract DTSDKName raw "$PLIST"), icon $(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$PLIST"), build $(plutil -extract CFBundleVersion raw "$PLIST")"
     mkdir -p ~/.appstoreconnect/private_keys && cp "$APPLE_KEY_FILE" ~/.appstoreconnect/private_keys/"AuthKey_$APPLE_KEY_ID.p8"
     xcrun altool --validate-app -f build/store/*.ipa -t ios --apiKey "$APPLE_KEY_ID" --apiIssuer "$APPLE_ISSUER_ID" 2>&1 | tee build/apple.txt
-    if grep -q "ERROR" build/apple.txt; then exit 1; fi ;; # altool can end without an error code
+    if grep -q "ERROR" build/apple.txt; then exit 1; fi # altool can end without an error code
+    if [ "${SEND_TO_APPLE:-}" = true ]; then
+      xcrun altool --upload-app -f build/store/*.ipa -t ios --apiKey "$APPLE_KEY_ID" --apiIssuer "$APPLE_ISSUER_ID" 2>&1 | tee build/apple.txt
+      if grep -q "ERROR" build/apple.txt; then exit 1; fi
+    fi ;;
 esac
