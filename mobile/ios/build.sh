@@ -41,5 +41,11 @@ case "$1" in
 PLIST
     xcodebuild -exportArchive -archivePath build/Rollcall.xcarchive -exportOptionsPlist build/export.plist -exportPath build/store \
       -allowProvisioningUpdates -authenticationKeyPath "$APPLE_KEY_FILE" -authenticationKeyID "$APPLE_KEY_ID" -authenticationKeyIssuerID "$APPLE_ISSUER_ID"
-    mv build/store/*.ipa "build/store/Rollcall-$ROLLCALL_VERSION-app-store.ipa" ;;
+    mv build/store/*.ipa "build/store/Rollcall-$ROLLCALL_VERSION-app-store.ipa"
+    # Look inside, then let Apple check it the way Transporter does. This does not upload a build.
+    rm -rf build/look && unzip -q build/store/*.ipa -d build/look
+    PLIST=build/look/Payload/Rollcall.app/Info.plist
+    echo "SDK $(plutil -extract DTSDKName raw "$PLIST"), icon $(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$PLIST"), build $(plutil -extract CFBundleVersion raw "$PLIST")"
+    mkdir -p ~/.appstoreconnect/private_keys && cp "$APPLE_KEY_FILE" ~/.appstoreconnect/private_keys/"AuthKey_$APPLE_KEY_ID.p8"
+    xcrun altool --validate-app -f build/store/*.ipa -t ios --apiKey "$APPLE_KEY_ID" --apiIssuer "$APPLE_ISSUER_ID" ;;
 esac

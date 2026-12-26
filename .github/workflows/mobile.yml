@@ -68,7 +68,10 @@ jobs:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
         env: { HOMEBREW_NO_AUTO_UPDATE: 1, HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1, HOMEBREW_NO_INSTALL_CLEANUP: 1 }
-      - run: xcodebuild -version && xcrun simctl list runtimes
+      - name: Use the newest Xcode 26, which Apple requires for uploads
+        run: |
+          sudo xcode-select --switch "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version && xcodebuild -showsdks | grep -i "iphoneos" && xcrun simctl list runtimes
       - name: Test on an iPhone simulator
         run: mobile/ios/build.sh test
       - run: mobile/ios/build.sh ipa
