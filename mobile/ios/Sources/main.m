@@ -2,14 +2,25 @@
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 
-@interface PageController : UIViewController <WKNavigationDelegate, WKUIDelegate>
+@interface PageController : UIViewController <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>
 @end
+
+/// Tells the app how far the green header reaches, and whether the page below it is dark.
+static NSString *const watchHeader = @"(() => {"
+    "const tell = () => webkit.messageHandlers.header.postMessage({"
+    "  bottom: document.querySelector('.field').getBoundingClientRect().bottom,"
+    "  dark: getComputedStyle(document.documentElement).colorScheme.includes('dark') || document.getElementById('scrim').getClientRects().length > 0 });"
+    "addEventListener('scroll', tell, { passive: true }); addEventListener('resize', tell);"
+    "matchMedia('(prefers-color-scheme: dark)').addEventListener('change', tell);"
+    "new MutationObserver(tell).observe(document.documentElement, { attributes: true });"
+    "new MutationObserver(tell).observe(document.getElementById('scrim'), { attributes: true });"
+    "tell(); })()";
 
 @implementation PageController {
     WKWebView *web;
     UILabel *message;
     dispatch_queue_t worker; // Python calls, one at a time
-    BOOL ready;
+    BOOL ready, darkClock;
 }
 
 - (void)viewDidLoad {
@@ -27,7 +38,10 @@
     message.numberOfLines = 0;
     [self.view addSubview:message];
 
-    web = [[WKWebView alloc] initWithFrame:self.view.bounds];
+    WKWebViewConfiguration *setup = [WKWebViewConfiguration new];
+    [setup.userContentController addScriptMessageHandler:self name:@"header"];
+    [setup.userContentController addUserScript:[[WKUserScript alloc] initWithSource:watchHeader injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES]];
+    web = [[WKWebView alloc] initWithFrame:self.view.bounds configuration:setup];
     web.autoresizingMask = message.autoresizingMask;
     web.navigationDelegate = self;
     web.UIDelegate = self;
@@ -51,7 +65,18 @@
     });
 }
 
-- (UIStatusBarStyle)preferredStatusBarStyle { return UIStatusBarStyleLightContent; }
+- (UIStatusBarStyle)preferredStatusBarStyle { return darkClock ? UIStatusBarStyleDarkContent : UIStatusBarStyleLightContent; }
+
+/// The clock is white over the green header and dark over a light page.
+- (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
+    UIEdgeInsets room = self.view.safeAreaInsets;
+    BOOL besideThePage = room.top < 20 && room.right > 60 && self.view.bounds.size.width < 600; // a closed iPhone Duo has its clock lower down, on the right
+    BOOL dark = ![message.body[@"dark"] boolValue] && [message.body[@"bottom"] doubleValue] < (besideThePage ? 110 : 35);
+    if (dark == darkClock) return;
+    darkClock = dark;
+    [self setNeedsStatusBarAppearanceUpdate];
+}
+
 - (void)open:(NSString *)url { [web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:url]]]; }
 - (void)showProblem:(NSString *)text { message.text = [@"Rollcall could not start its scanner.\n\n" stringByAppendingString:text]; }
 
