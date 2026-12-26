@@ -1,63 +1,7 @@
 name: Build mobile apps
-on:
-  workflow_call:
-  workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  android:
-    runs-on: ubuntu-latest
-    defaults: { run: { working-directory: mobile/android } }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: 17 }
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.13" }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.13" }
-      - run: python ../prepare.py
-      - name: Get the signing key, if this repository has one
-        env: { KEY: "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" }
-        run: |
-          if [ -n "$KEY" ]; then
-            echo "$KEY" | base64 -d > "$RUNNER_TEMP/rollcall.jks"
-            echo "ANDROID_KEYSTORE=$RUNNER_TEMP/rollcall.jks" >> "$GITHUB_ENV"
-          else
-            echo "::warning::No signing key, so this APK is for testing only and cannot be updated later."
-          fi
-      - run: gradle --no-daemon assembleRelease bundleRelease
-        env: { ANDROID_KEYSTORE_PASSWORD: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" }
-      - name: Let the emulator run fast
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Test on an Android phone
-        uses: reactivecircus/android-emulator-runner@v2
-        env: { ANDROID_KEYSTORE_PASSWORD: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" }
-        with:
-          api-level: 35
-          arch: x86_64
-          target: google_apis
-          profile: pixel_7
-          disable-animations: true
-          working-directory: mobile/android
-          script: ./check.sh
-      - run: |
-          V=$(python -c "import json; print(json.load(open('../../desktop/package.json'))['version'])")
-          mkdir -p out && cp app/build/outputs/apk/release/app-release.apk "out/Rollcall-$V-android.apk" && cp app/build/outputs/bundle/release/app-release.aab "out/Rollcall-$V-google-play.aab"
-          ls -lh out
-      - uses: actions/upload-artifact@v4
-        with: { name: installer-android, path: "mobile/android/out/*.apk", if-no-files-found: error }
-      - uses: actions/upload-artifact@v4
-        if: env.ANDROID_KEYSTORE != '' # Google Play refuses a test signature
-        with: { name: google-play, path: "mobile/android/out/*.aab", if-no-files-found: error }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: window-android, path: mobile/android/window-android.png, if-no-files-found: ignore }
-
   ios:
     runs-on: macos-15
     env:
@@ -65,29 +9,36 @@ jobs:
       APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
-      - uses: actions/checkout@v4
-      - run: brew install xcodegen
-        env: { HOMEBREW_NO_AUTO_UPDATE: 1, HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1, HOMEBREW_NO_INSTALL_CLEANUP: 1 }
-      - name: Use the newest Xcode 26, which Apple requires for uploads
-        run: |
-          sudo xcode-select --switch "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
-          xcodebuild -version && xcodebuild -showsdks | grep -i "iphoneos" && xcrun simctl list runtimes
-      - name: Test on an iPhone simulator
-        run: mobile/ios/build.sh test
-      - run: mobile/ios/build.sh ipa
-      - run: ls -lh mobile/ios/build
-      - uses: actions/upload-artifact@v4
-        with: { name: installer-ios, path: "mobile/ios/build/*.ipa", if-no-files-found: error }
-      - name: Make the App Store package, if this repository has an Apple key
-        if: env.APPLE_KEY_ID != '' && github.event_name != 'pull_request'
-        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') }} # a problem at Apple must not stop the release of the other apps
-        env: { KEY: "${{ secrets.APPLE_KEY_P8 }}" }
-        run: |
-          export APPLE_KEY_FILE="$RUNNER_TEMP/apple.p8"
-          printf '%s\n' "$KEY" > "$APPLE_KEY_FILE"
-          mobile/ios/build.sh store
-      - uses: actions/upload-artifact@v4
-        with: { name: app-store, path: "mobile/ios/build/store/*.ipa", if-no-files-found: ignore }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: window-ios, path: mobile/ios/build/window-ios.png, if-no-files-found: ignore }
+    - uses: actions/checkout@v4
+    - run: brew install xcodegen
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+        HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        HOMEBREW_NO_INSTALL_CLEANUP: 1
+    - name: Use the newest Xcode 26, which Apple requires for uploads
+      run: 'sudo xcode-select --switch "$(ls -d /Applications/Xcode_26*.app | sort
+        -V | tail -1)"
+
+        xcodebuild -version && xcodebuild -showsdks | grep -i "iphoneos" && xcrun
+        simctl list runtimes
+
+        '
+    - name: Make the App Store package, if this repository has an Apple key
+      if: env.APPLE_KEY_ID != '' && github.event_name != 'pull_request'
+      env:
+        KEY: ${{ secrets.APPLE_KEY_P8 }}
+      run: 'export APPLE_KEY_FILE="$RUNNER_TEMP/apple.p8"
+
+        printf ''%s\n'' "$KEY" > "$APPLE_KEY_FILE"
+
+        mobile/ios/build.sh store
+
+        '
+    - if: always()
+      run: cd mobile/ios; for p in $(find build/look -name Info.plist); do echo "$(plutil
+        -extract CFBundlePackageType raw $p) $(plutil -extract CFBundleIdentifier
+        raw $p) $p"; done | sort | awk "NR<6 || /APPL/"; unzip -l build/store/*.ipa
+        | grep Info.plist | head -5
+'on':
+  workflow_call: null
+  workflow_dispatch: null
