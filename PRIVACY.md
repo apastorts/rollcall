@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Rollcall, also listed as "Rollcall by TGSW". Last updated 26 December 2026.*
+*Rollcall, also listed as "Rollcall by TGSW". Last updated 27 December 2026.*
 
 **Rollcall does not collect any data about you.** There is no account, no advertising, no analytics and no tracking. The developer, Abel Pastor Orts, never receives anything from the app.
 
@@ -28,6 +28,7 @@ To delete them, remove the app. On a computer, also delete its data folder:
 ## When something leaves the app
 
 - **Name lookups.** To find device names, Rollcall asks the DNS server your network uses, usually your router, for the names of the local addresses that answered. Depending on your network's settings, your internet provider or another DNS service may see those requests. They contain local addresses, such as 192.168.1.20.
+- **Updates.** The apps for Windows, Mac and Linux ask GitHub twice a day, and when they start, whether there is a new version. GitHub sees your IP address, as with any website, but Rollcall sends nothing about you, your network or your devices. You can turn this off in the **Help** menu. The phone apps, and Rollcall run with Python or Docker, never do this.
 - **Export.** If you export the list, the file goes only where you choose to save or send it.
 - **Links.** If you open a device's web page, it opens in your browser, and that device handles the visit.
 

@@ -1,9 +1,11 @@
 "use strict";
 // Starts the Python scanner, waits until it answers, then shows it in a window.
-const { app, BrowserWindow, Menu, dialog, shell } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require("electron");
 const { spawn } = require("node:child_process");
+const fs = require("node:fs");
 const net = require("node:net");
 const path = require("node:path");
+const update = require("./update.js");
 
 const FIRST_PORT = 8765;
 let win = null, backend = null, address = null, quitting = false, starting = false, log = "";
@@ -79,6 +81,55 @@ async function failed(reason) {
   startBackend();
 }
 
+/* ---------- updates */
+const settingsFile = () => path.join(app.getPath("userData"), "settings.json");
+function autoCheck(value) {
+  let settings = {};
+  try { settings = JSON.parse(fs.readFileSync(settingsFile(), "utf8")); } catch { /* none saved yet */ }
+  if (value === undefined) return settings.checkForUpdates !== false;
+  fs.writeFileSync(settingsFile(), JSON.stringify({ ...settings, checkForUpdates: value }));
+}
+let found = null, state = { step: "none" };
+function tell(next) { state = next; if (win) win.webContents.send("update", state); }
+async function look(asked) {
+  if (!app.isPackaged || state.step === "downloading" || state.step === "installing") return;
+  try {
+    found = await update.check();
+    if (found) tell({ step: "ready", version: found.version });
+    else if (asked) dialog.showMessageBox({ type: "info", title: "Rollcall", message: `Rollcall ${app.getVersion()} is the newest version.` });
+  } catch (err) {
+    if (asked) dialog.showMessageBox({ type: "warning", title: "Rollcall", message: "Could not look for an update", detail: `Check your internet connection and try again.\n\n${err.message}` });
+  }
+}
+async function installUpdate() {
+  if (!found || state.step !== "ready") return;
+  const { version } = found;
+  try {
+    let shown = -1;
+    tell({ step: "downloading", version, percent: 0 });
+    const file = await update.download(found, (part) => {
+      const percent = Math.floor(part * 100);
+      if (percent !== shown) tell({ step: "downloading", version, percent: shown = percent });
+    });
+    tell({ step: "installing", version });
+    await update.install(file);
+    app.quit();
+  } catch (err) { tell({ step: "ready", version, error: err.message }); }
+}
+const fromPage = (e) => win && e.sender === win.webContents && address && e.senderFrame && e.senderFrame.url.startsWith(address);
+ipcMain.on("update-state", (e) => { if (fromPage(e)) e.sender.send("update", state); });
+ipcMain.on("update-install", (e) => { if (fromPage(e)) installUpdate(); });
+
+function buildMenu() {
+  const help = { role: "help", submenu: [
+    { label: "Look for updates", click: () => look(true) },
+    { label: "Look for updates by itself", type: "checkbox", checked: autoCheck(), click: (item) => autoCheck(item.checked) },
+    { type: "separator" },
+    { label: "Rollcall on GitHub", click: () => shell.openExternal("https://github.com/apastorts/rollcall") }] };
+  return Menu.buildFromTemplate([...(process.platform === "darwin" ? [{ role: "appMenu" }] : []),
+    { role: "fileMenu" }, { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" }, help]);
+}
+
 function openOutside(url) {
   if (/^https?:\/\//i.test(url)) shell.openExternal(url);
 }
@@ -87,7 +138,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1320, height: 900, minWidth: 380, minHeight: 560, backgroundColor: "#0f3b32", title: "Rollcall",
     icon: path.join(__dirname, "icon.png"), autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   // Device pages open in your normal browser. This window only ever shows Rollcall.
   win.webContents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: "deny" }; });
@@ -104,9 +155,12 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {
-    if (process.platform !== "darwin") Menu.setApplicationMenu(Menu.buildFromTemplate([
-      { role: "fileMenu" }, { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" }]));
+    Menu.setApplicationMenu(buildMenu());
     createWindow();
+    update.tidy();
+    const lookByItself = () => { if (autoCheck()) look(false); };
+    setTimeout(lookByItself, 4000);
+    setInterval(lookByItself, 12 * 3600 * 1000);
     startBackend();
     app.on("activate", () => { if (!win) createWindow(); });
   });

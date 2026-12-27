@@ -27,6 +27,8 @@
     "artifactName": "Rollcall-${version}-${os}-${arch}.${ext}",
     "files": [
       "main.js",
+      "update.js",
+      "preload.js",
       "loading.html",
       "loading.js",
       "icon.png"

@@ -26,7 +26,7 @@ For the desktop window you also need Node 22:
 | `rollcall.py` | Local web server, saved devices, live updates and command-line options |
 | `demo.py` | The made-up devices |
 | `web/` | The interface: plain HTML, CSS and JavaScript, with no build step |
-| `desktop/` | The Electron app that starts the scanner and shows its page |
+| `desktop/` | The Electron app that starts the scanner and shows its page. `update.js` installs new releases |
 | `mobile/` | The Android and iPhone apps. `mobile.py` runs the same scanner and page inside them |
 | `assets/oui.tsv.gz` | Which maker owns each MAC address prefix |
 | `tests/` | Tests for the logic, the interface and a real scan |
@@ -88,9 +88,9 @@ GitHub tests both on an emulated phone. These repository secrets are used for re
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` | Signs the Android app, so that people can update it |
 | `APPLE_KEY_P8`, `APPLE_KEY_ID`, `APPLE_ISSUER_ID`, `APPLE_TEAM_ID` | Optional. Makes the iPhone package and sends it to Apple |
 
-With the Android secrets in place, every build also has `google-play` (.aab) for the Play Console under **Artifacts**.
+The phone apps are tested in every build, but their packages are never offered on GitHub.
 
-The iPhone app is only available from the App Store, so its package is checked in every build but never kept on GitHub. To send a new one to App Store Connect, run **Build mobile apps** by hand from the Actions page and tick **Send the iPhone app to App Store Connect**.
+To get the Android packages (.apk and .aab), run **Build mobile apps** by hand from the Actions page and tick **Keep the Android packages**. They come in a `.7z` file locked with `ANDROID_KEYSTORE_PASSWORD`. To send a new one to App Store Connect, run **Build mobile apps** by hand from the Actions page and tick **Send the iPhone app to App Store Connect**.
 
 ## Build and release
 
@@ -102,4 +102,4 @@ On your own computer, for that system only:
     npm run backend
     npm run dist
 
-The installers land in `desktop/release`. To publish a release for every system, set the version in `desktop/package.json`, commit, then push a matching tag such as `v1.0.1`.
+The installers land in `desktop/release`. To publish a release for every system, set the version in `desktop/package.json`, commit, then push a matching tag such as `v1.0.1`. Desktop apps from 1.1.0 on offer the update as soon as the release has its files.

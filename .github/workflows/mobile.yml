@@ -7,6 +7,10 @@ on:
         description: Send the iPhone app to App Store Connect
         type: boolean
         default: false
+      keep_android:
+        description: Keep the Android packages, locked with the signing password
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -50,15 +54,17 @@ jobs:
           disable-animations: true
           working-directory: mobile/android
           script: ./check.sh
-      - run: |
+      # The phone apps are not offered here, where anyone could download them, so the packages are kept only on request and locked
+      - name: Lock the Android packages
+        if: inputs.keep_android && env.ANDROID_KEYSTORE != ''
+        env: { PASSWORD: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" }
+        run: |
           V=$(python -c "import json; print(json.load(open('../../desktop/package.json'))['version'])")
           mkdir -p out && cp app/build/outputs/apk/release/app-release.apk "out/Rollcall-$V-android.apk" && cp app/build/outputs/bundle/release/app-release.aab "out/Rollcall-$V-google-play.aab"
-          ls -lh out
+          test -n "$PASSWORD" && (cd out && 7z a -mhe=on "-p$PASSWORD" android-locked.7z ./*.apk ./*.aab >/dev/null)
       - uses: actions/upload-artifact@v4
-        with: { name: installer-android, path: "mobile/android/out/*.apk", if-no-files-found: error }
-      - uses: actions/upload-artifact@v4
-        if: env.ANDROID_KEYSTORE != '' # Google Play refuses a test signature
-        with: { name: google-play, path: "mobile/android/out/*.aab", if-no-files-found: error }
+        if: inputs.keep_android && env.ANDROID_KEYSTORE != ''
+        with: { name: android-locked, path: mobile/android/out/android-locked.7z, if-no-files-found: error, retention-days: 7 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: window-android, path: mobile/android/window-android.png, if-no-files-found: ignore }

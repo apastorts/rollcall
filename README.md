@@ -33,14 +33,14 @@ Download the file for your system from [Releases](https://github.com/apastorts/r
 | Mac with Intel | `mac-x64.dmg` |
 | Ubuntu or Debian | `linux-amd64.deb`, then `sudo apt install ./FILE` |
 | Other Linux | `linux-x86_64.AppImage` |
-| Android 7 or newer, 64-bit | `android.apk` |
 | iPhone, iPhone Duo and iPad | Not here: coming to the App Store as **Rollcall by TGSW** |
 
 The apps are not signed with a paid certificate, so your system warns you the first time:
 
 - **Windows:** choose **More info**, then **Run anyway**.
 - **Mac:** try to open it once, then go to **System Settings > Privacy & Security** and choose **Open Anyway**. Allow access to devices on your local network when asked.
-- **Android:** open the file on your phone and allow your browser or file manager to install apps when asked.
+
+**Updates:** from version 1.1.0, an **Update** button appears when there is a new version. Click it, and Rollcall downloads it, installs it and opens again. Windows or Linux may ask for your password. To stop it from looking, open the **Help** menu (press Alt on Windows and Linux) and turn off **Look for updates by itself**.
 
 **What phones can't do:** Android and iOS keep MAC addresses from apps, so the phone apps show the maker only when a device says it, and list only the devices that answered the last scan, plus any you renamed. For the full picture, use Rollcall on a computer.
 

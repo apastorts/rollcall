@@ -516,6 +516,16 @@ setInterval(draw, 30000);
 // Joining another Wi-Fi network, or coming back to the app, should show the network you are on now.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && phone && !scanning) load(cidr).then((s) => { if (s.cidr && !s.last_scan) startScan(); }).catch(() => {}); });
 
+/* ---------- updates, in the desktop app only */
+window.rollcallDesktop?.onUpdate((u) => {
+  const b = $("update"), busy = u.step === "downloading" || u.step === "installing";
+  b.hidden = u.step === "none"; b.disabled = busy;
+  b.lastElementChild.textContent = u.step === "downloading" ? `Downloading ${u.percent}%` : u.step === "installing" ? "Installing" : `Update to ${u.version}`;
+  b.title = busy ? "" : "Downloads and installs the new version, then opens it";
+  if (u.error) alertText(u.error);
+});
+$("update").addEventListener("click", () => { alertText(""); window.rollcallDesktop.install(); });
+
 listen();
 load().then((s) => { if (s.cidr && !s.last_scan && !s.scanning) startScan(); })
   .catch(() => alertText("Could not reach Rollcall. Check that it is still running, then reload."));

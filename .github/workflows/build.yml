@@ -34,6 +34,9 @@ jobs:
       - run: npm run dist
       - name: Open the finished app
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node launch-test.js
+      - name: Let the finished app update itself
+        timeout-minutes: 15
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node update-test.js
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "window-${{ matrix.name }}", path: desktop/release/*.png, if-no-files-found: ignore }
