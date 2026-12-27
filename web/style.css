@@ -298,6 +298,9 @@ select { border-radius: 9px; }
 @media (min-width: 34rem) and (max-width: 48rem) { /* lower cells, so the board leaves room for the list */
   .cell { height: 1.375rem; aspect-ratio: auto; font-size: .6875rem; }
 }
+@media (pointer: coarse) { /* iPhones zoom in on a box with smaller text, and stay zoomed in */
+  input, select { font-size: 1rem !important; }
+}
 @media (max-height: 40rem) { .field.pinned { max-height: 70dvh; overflow: auto; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

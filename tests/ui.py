@@ -75,13 +75,16 @@ try:
         expect(page.locator("#saved li")).to_have_count(1)
         page.keyboard.press("Escape")
 
-        phone = browser.new_page(viewport={"width": 390, "height": 844})
+        phone = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True).new_page()
         watch(phone)
         phone.goto(URL)
         expect(phone.locator(".row")).to_have_count(23)
         assert phone.evaluate("() => document.documentElement.scrollWidth") <= 390, "the page is wider than a phone"
         phone.locator(".row button").first.click()
         expect(phone.locator("#detail")).to_be_visible()
+        phone.click("text=Rename")
+        sizes = phone.evaluate("() => [...document.querySelectorAll('input, select')].map((e) => parseFloat(getComputedStyle(e).fontSize))")
+        assert min(sizes) >= 16, "an iPhone zooms in on small text boxes: %s" % sizes
 
         # an open folding iPhone shows the list and the details side by side; turned, the details slide over
         for width, height, beside in ((951, 669, True), (669, 951, False)):

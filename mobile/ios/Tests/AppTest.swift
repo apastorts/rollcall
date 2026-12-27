@@ -27,6 +27,24 @@ final class AppTest: XCTestCase {
         XCTAssertTrue(app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS '23 devices'")).firstMatch.waitForExistence(timeout: 20))
     }
 
+    /// The page must be as wide after typing as before. iOS zooms in on small text boxes and does not zoom out again.
+    @MainActor func testRenamingDoesNotZoom() throws {
+        let app = open(["--demo"], waitFor: "23 devices on your network")
+        let scan = app.webViews.buttons["Scan network"], before = scan.frame.width
+        app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS 'router'")).firstMatch.tap()
+        app.webViews.buttons["Rename"].tap()
+        let box = app.webViews.textFields["Name"]
+        XCTAssertTrue(box.waitForExistence(timeout: 10), app.debugDescription)
+        box.tap()
+        box.typeText("Hall")
+        app.webViews.buttons["Save"].tap()
+        sleep(2)
+        app.webViews.buttons["Close details"].tap()
+        sleep(2)
+        try picture(app, "renamed")
+        XCTAssertEqual(scan.frame.width, before, accuracy: 1, "the page stayed zoomed in")
+    }
+
     func testRealScanFinishes() {
         let app = open([], waitFor: "on your network, checked")
         XCTAssertTrue(app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS 'this phone'")).firstMatch.exists, app.debugDescription)
