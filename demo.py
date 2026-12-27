@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import ipaddress
 
 import scanner
 
@@ -54,14 +55,16 @@ def build():
     return out
 
 
-async def scan(emit):
-    full = build()
+async def scan(emit, net):
+    full = [d for d in build() if ipaddress.ip_address(d["ip"]) in net]
+    hosts = [str(h) for h in net.hosts()]
     emit("phase", {"id": "sweep", "label": "Calling every address"})
-    for i in range(1, 255, 4):
-        top = min(i + 3, 254)
-        emit("sweep", {"from": "192.168.1.%d" % i, "to": "192.168.1.%d" % top, "done": top, "total": 254})
+    step = max(4, len(hosts) // 64)
+    for i in range(0, len(hosts), step):
+        batch = hosts[i:i + step]
+        emit("sweep", {"from": batch[0], "to": batch[-1], "done": i + len(batch), "total": len(hosts)})
         for d in full:
-            if i <= int(d["ip"].split(".")[3]) <= top:
+            if d["ip"] in batch:
                 early = dict(scanner.blank(d["ip"]), **{k: d[k] for k in ("mac", "vendor", "private_mac", "latency", "is_gateway", "is_self")})
                 early["type"], early["reasons"] = scanner.classify(early)
                 early["group"] = scanner.GROUP_OF[early["type"]]

@@ -226,12 +226,57 @@ def parse_subnet(text):
     """Validate a subnet typed by the user. Private ranges only."""
     net = ipaddress.ip_network(text.strip(), strict=False)
     if net.version != 4 or not net.is_private or net.is_loopback or net.is_link_local:
-        raise ValueError("Use a private IPv4 range such as 192.168.1.0/24.")
+        raise ValueError("Use a private subnet, such as 192.168.1.0/24.")
     if net.num_addresses > MAX_HOSTS:
-        raise ValueError("That range is too large. Use /22 or smaller.")
+        raise ValueError("That subnet is too large. Use /22 or smaller, for example /24.")
     if net.prefixlen > 30:
-        raise ValueError("That range is too small. Use /30 or larger.")
+        raise ValueError("That subnet is too small. Use /30 or larger, or an IP range.")
     return net
+
+
+class Range:
+    """Some addresses in a row, used like an ipaddress network."""
+
+    def __init__(self, first, last):
+        self.first, self.last = ipaddress.ip_address(first), ipaddress.ip_address(last)
+        self.num_addresses = int(self.last) - int(self.first) + 1
+
+    def __str__(self):
+        return "%s-%s" % (self.first, self.last)
+
+    def __contains__(self, ip):
+        return self.first <= ip <= self.last
+
+    def __getitem__(self, i):
+        return self.last if i == -1 else self.first + i
+
+    def hosts(self):
+        return [self.first + i for i in range(self.num_addresses)]
+
+
+def parse_scope(text):
+    """Read what to scan: 192.168.1.0/24, 192.168.1.10-192.168.1.60, 192.168.1.10-60 or one address."""
+    text = re.sub(r"\s+|to", lambda m: "-" if m.group() == "to" else "", str(text).strip().lower()).replace("\u2013", "-")
+    if "/" in text and "-" not in text:
+        try:
+            ipaddress.ip_network(text, strict=False)
+        except ValueError:
+            raise ValueError("That is not a subnet. Write it like 192.168.20.0/24.") from None
+        return parse_subnet(text)
+    first, _, last = text.partition("-")
+    if last.isdigit():
+        last = first.rpartition(".")[0] + "." + last
+    try:
+        found = Range(ipaddress.IPv4Address(first), ipaddress.IPv4Address(last or first))
+    except ValueError:
+        raise ValueError("That is not an IP address. Write it like 192.168.1.10.") from None
+    if found.last < found.first:
+        raise ValueError("The first address must come before the last one.")
+    if found.num_addresses > MAX_HOSTS:
+        raise ValueError("That is too many addresses. Scan up to %s at a time." % format(MAX_HOSTS, ","))
+    if any(not ip.is_private or ip.is_loopback or ip.is_link_local for ip in found.hosts()):
+        raise ValueError("Use private addresses only, such as 192.168.x.x, 10.x.x.x or 172.16.x.x.")
+    return found
 
 
 def networks():
@@ -779,7 +824,7 @@ async def _connect(sem, ip, port, timeout):
 
 
 async def scan(net, emit):
-    """Scan one network. `emit(kind, payload)` is called as things are learned.
+    """Scan a network or a Range. `emit(kind, payload)` is called as things are learned.
 
     Returns the finished list of devices.
     """
@@ -789,8 +834,9 @@ async def scan(net, emit):
     sem = asyncio.Semaphore(100 if HOST else 200)  # an iPhone app may hold 256 connections
     hosts = [str(h) for h in net.hosts()]
     hostset = set(hosts)
-    here = next((i for i in interfaces() if ipaddress.ip_address(i["ip"]) in net), None)
-    local_ip = here["ip"] if here else (_primary_ip() or "0.0.0.0")
+    mine = interfaces()
+    here = next((i for i in mine if ipaddress.ip_address(i["ip"]) in net), None)  # none for another subnet
+    local_ip = here["ip"] if here else mine[0]["ip"] if mine else (_primary_ip() or "0.0.0.0")
     gw = gateway()
     found = {}
 

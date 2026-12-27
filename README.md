@@ -16,7 +16,9 @@
 
 ![Rollcall showing a board with a cell for every network address, coloured icons for the devices found, and a list with their details](docs/screenshot.png)
 
-Rollcall calls every address on your network and shows who answers: name, type, IP address, MAC address, maker, model, reply time and open services. Click a device to see everything about it, rename it or open its web page. You can search, filter and export the list to a spreadsheet.
+Rollcall calls every address on your network and shows who answers: name, type, IP address, MAC address, maker, model, reply time and open services. Click a device to see everything about it, rename it or open its web page. You can search, filter, sort and export the list to a spreadsheet.
+
+Choose **Change range** to scan only some addresses, or a different subnet that your router can reach. **Pin** keeps the top in view while you scroll, and **Map** hides the board to make room for the list.
 
 Your results stay on your device. There is no account and no tracking, and it works without internet. Read the [privacy policy](PRIVACY.md).
 
@@ -61,7 +63,7 @@ Then open `http://SERVER-IP:8765`. It scans again every 15 minutes. Docker Deskt
 To open it by a name instead of an IP address, put `ROLLCALL_HOSTS=your.server.name` in a `.env` file next to `compose.yaml`.
 
 > [!WARNING]
-> The server version has no login. Anyone who can open the page can see your devices, rename them and start a scan. Don't put it on the internet unless something in front of it asks for a sign-in.
+> The server version has no login. Anyone who can open the page can see your devices, rename them and scan any private network the server can reach. Don't put it on the internet unless something in front of it asks for a sign-in.
 
 <details>
 <summary>All options</summary>
@@ -70,7 +72,7 @@ To open it by a name instead of an IP address, put `ROLLCALL_HOSTS=your.server.n
 |---|---|---|
 | `--port 8766` | `ROLLCALL_PORT` | Use another port |
 | `--host 0.0.0.0` | `ROLLCALL_HOST` | Let other devices open the page |
-| `--subnet 192.168.1.0/24` | `ROLLCALL_SUBNET` | Choose the range to scan (private, up to /22) |
+| `--subnet 192.168.1.0/24` | `ROLLCALL_SUBNET` | Choose what to scan: a private subnet up to /22, or a range such as `192.168.1.10-60` |
 | `--every 15` | `ROLLCALL_EVERY` | Scan again every 15 minutes |
 | `--data FOLDER` | `ROLLCALL_DATA` | Where names and history are kept |
 
@@ -80,6 +82,7 @@ To open it by a name instead of an IP address, put `ROLLCALL_HOSTS=your.server.n
 
 - Phones sleep, so they may show as offline until they wake up. Scan again to catch them.
 - Phones also use a random MAC address, which hides their maker. Rename them once and Rollcall remembers.
+- MAC addresses only show for the network you are connected to. Routers hide them from other subnets.
 - The type of device is a best guess. The details say why, and you can correct it with Rename.
 - An unplugged device can still show as online for up to a minute.
 - Only scan networks that are yours or that you have permission to check.

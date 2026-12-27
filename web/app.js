@@ -27,7 +27,7 @@ const narrow = matchMedia("(max-width: 56rem)");
 const devices = new Map();
 const rows = new Map();
 let cells = [], net = null, cidr = null, block = 0, scanning = null, lastScan = null, networks = [];
-let phone = false, demo = false;
+let phone = false, demo = false, waiting = null; // waiting: scan this once the running scan ends
 let filter = "all", term = "", sortBy = "ip", picked = null, editing = false, phase = "", returnTo = null;
 
 /* ---------- small helpers */
@@ -76,17 +76,16 @@ function alertText(text) { $("alert").textContent = text || ""; $("alert").hidde
 
 /* ---------- the board */
 function buildBoard() {
-  const [base, bits] = cidr.split("/");
-  const size = 2 ** (32 - bits);
-  net = { base: num(base), size };
-  const count = Math.ceil(size / 256);
+  const here = networks.find((n) => n.cidr === cidr), first = num(here.first), last = num(here.last);
+  net = { first, last, base: first - first % 256, subnet: cidr.includes("/") }; // base starts the first block of 256
+  const count = Math.ceil((last + 1 - net.base) / 256);
   block = Math.min(block, count - 1);
   $("blocks").hidden = count < 2;
   $("blocks").replaceChildren(...(count < 2 ? [] : Array.from({ length: count }, (_, i) => el("button", {
     type: "button", "aria-pressed": String(i === block), onclick: () => { block = i; buildBoard(); draw(); },
   }, dotted(net.base + i * 256).replace(/\.\d+$/, ".x")))));
-  const start = net.base + block * 256;
-  cells = Array.from({ length: Math.min(256, size) }, (_, i) => {
+  const start = Math.max(first, net.base + block * 256), end = Math.min(last, net.base + block * 256 + 255);
+  cells = Array.from({ length: end - start + 1 }, (_, i) => {
     const n = start + i;
     const node = el("div", { class: lastScan ? "cell swept" : "cell" }, String(n % 256));
     node.dataset.ip = dotted(n);
@@ -95,7 +94,7 @@ function buildBoard() {
   $("board").replaceChildren(...cells);
 }
 function cellFor(ip) {
-  const i = num(ip) - net.base - block * 256;
+  const i = num(ip) - Math.max(net.first, net.base + block * 256);
   return cells[i] || null;
 }
 const byIp = (ip) => {
@@ -138,9 +137,9 @@ $("board").addEventListener("click", (e) => {
 });
 $("board").addEventListener("pointerover", (e) => {
   const cell = e.target.closest(".cell"); if (!cell) return;
-  const d = byIp(cell.dataset.ip), last = num(cell.dataset.ip) - net.base;
+  const d = byIp(cell.dataset.ip), n = num(cell.dataset.ip);
   $("pointer").textContent = d ? `${nameOf(d)}, ${d.ip}${d.online ? "" : ", offline"}`
-    : `${cell.dataset.ip}: ` + (last === 0 || last === net.size - 1 ? "reserved" : "no answer");
+    : `${cell.dataset.ip}: ` + (net.subnet && (n === net.first || n === net.last) ? "reserved" : "no answer");
 });
 $("board").addEventListener("pointerleave", () => { $("pointer").textContent = ""; });
 
@@ -154,6 +153,7 @@ function matches(d) {
 }
 const order = {
   ip: (a, b) => num(a.ip) - num(b.ip),
+  mac: (a, b) => (a.mac ? 0 : 1) - (b.mac ? 0 : 1) || (a.mac || "").localeCompare(b.mac || "") || order.ip(a, b), // without one: last
   name: (a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { sensitivity: "base" }) || order.ip(a, b),
   group: (a, b) => GROUPS.findIndex((g) => g[0] === a.group) - GROUPS.findIndex((g) => g[0] === b.group) || order.ip(a, b),
   latency: (a, b) => (a.latency ?? 1e9) - (b.latency ?? 1e9) || order.ip(a, b),
@@ -171,7 +171,7 @@ function fillRow(li, d) {
   button.setAttribute("aria-expanded", String(d.key === picked));
   if (li.dataset.state === state) return;
   li.dataset.state = state;
-  li.classList.toggle("off", !d.online);
+  li.classList.toggle("off", !d.online); li.classList.toggle("nomac", !d.mac);
   li.style.setProperty("--c", `var(--${d.group})`);
   const maker = d.maker || d.vendor;
   button.replaceChildren(
@@ -244,9 +244,11 @@ function drawFilters() {
 function drawSummary() {
   const all = [...devices.values()], on = all.filter((d) => d.online).length;
   let text;
-  if (scanning) text = `${phase || "Starting"}. ${on} ${on === 1 ? "device has" : "devices have"} answered.`;
-  else if (!lastScan) text = "This network has not been scanned yet.";
-  else text = `${on} ${on === 1 ? "device" : "devices"} on your network, checked ${ago(lastScan)}.`;
+  const where = networks.find((n) => n.cidr === cidr)?.iface === "added" ? "in this range" : "on your network";
+  if (waiting) text = "Another scan is running. This one starts when it finishes.";
+  else if (scanning) text = `${phase || "Starting"}. ${on} ${on === 1 ? "device has" : "devices have"} answered.`;
+  else if (!lastScan) text = where === "in this range" ? "This range has not been scanned yet." : "This network has not been scanned yet.";
+  else text = `${on} ${on === 1 ? "device" : "devices"} ${where}, checked ${ago(lastScan)}.`;
   if ($("summary").textContent !== text) $("summary").textContent = text;
   document.title = on ? `${on} devices, Rollcall` : "Rollcall";
 }
@@ -257,6 +259,7 @@ function drawEmpty(shown) {
   const text = !cidr && phone ? ["Not on Wi-Fi", "Connect this phone to the Wi-Fi network you want to see. Rollcall never scans mobile data."]
     : !cidr ? ["No network found", "Connect this computer to Wi-Fi or a cable, then reload. In Docker, the container needs host networking. You can also start Rollcall with --subnet 192.168.1.0/24."]
     : devices.size ? ["No devices match", "Clear the search or choose another filter to see the rest."]
+      : lastScan ? ["Nothing answered", "No device answered in this range. If it is a different subnet, check that your router allows traffic to it."]
       : ["Nothing here yet", "Scan the network to call every address and list what answers."];
   box.replaceChildren(el("h2", {}, text[0]), el("p", {}, text[1]));
 }
@@ -344,6 +347,7 @@ function drawDetail() {
     fact("Model", d.model), fact("Hostname", d.hostname && el("span", { class: "mono" }, d.hostname)), fact("Workgroup", d.workgroup),
     fact("Reply time", latency(d.latency)), fact("First seen", when(d.first_seen)), fact("Last seen", when(d.last_seen))));
 
+  if (!phone && !d.mac) parts.push(el("p", { class: "note", style: "margin-top:.75rem" }, "Its MAC address is not known. Routers hide MAC addresses from other subnets, so they only show for the network you are connected to."));
   if (phone && !d.mac && !demo) parts.push(el("p", { class: "note", style: "margin-top:.75rem" }, "Phones keep MAC addresses from apps, so the maker shows only when the device says it. Use Rollcall on a computer to see both."));
   parts.push(el("h3", {}, "Open services"));
   parts.push(d.ports.length ? el("ul", { class: "ports" }, d.ports.map((p) => el("li", {},
@@ -359,6 +363,7 @@ function drawDetail() {
 }
 $("scrim").addEventListener("click", close);
 document.addEventListener("keydown", (e) => {
+  if ($("scope").open) return;
   if (e.key === "Escape" && picked) { if (editing) { editing = false; drawDetail(); $("detail").focus(); } else close(); }
   if (e.key === "/" && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); $("search").focus(); }
   if (e.key === "Tab" && picked && narrow.matches) { // the sheet covers the page, so keep focus inside it
@@ -379,13 +384,17 @@ const bar = (v) => { $("progress").firstElementChild.style.transform = `scaleX($
 async function startScan() {
   if (scanning || !cidr) return;
   alertText("");
-  try { await post("/api/scan", { cidr }); } catch (err) { alertText(err.message); }
+  try {
+    const { started } = await post("/api/scan", { cidr });
+    waiting = started ? null : cidr; draw();
+  } catch (err) { alertText(err.message); }
 }
 async function load(want) {
   const state = await (await fetch("/api/state" + (want ? "?cidr=" + want : ""))).json();
   const changed = state.cidr !== cidr;
   networks = state.networks; cidr = state.cidr; phone = state.phone; demo = state.demo; lastScan = state.last_scan;
-  $("network").replaceChildren(...networks.map((n) => el("option", { value: n.cidr }, n.cidr + (networks.length > 1 ? ` (${n.iface})` : ""))));
+  $("network").replaceChildren(...networks.map((n) => el("option", { value: n.cidr }, n.cidr.replace("-", " to ") + (networks.length > 1 && n.iface !== "added" ? ` (${n.iface})` : ""))));
+  $("sort").querySelector("[value=mac]").hidden = phone && !demo; // phones keep MAC addresses from apps
   $("network").value = cidr || ""; $("network").disabled = networks.length < 2;
   $("export").href = "/api/devices.csv" + (cidr ? "?cidr=" + cidr : "");
   devices.clear(); for (const d of state.devices) devices.set(d.key, d);
@@ -413,6 +422,7 @@ function listen() {
     draw();
   });
   on("done", async (p) => {
+    if (waiting) { const next = waiting === cidr; waiting = null; if (next) return startScan(); }
     if (p.cidr !== cidr) return;
     await load(cidr);
     if (p.error) alertText("The scan stopped early. " + p.error);
@@ -422,15 +432,83 @@ function listen() {
 }
 
 $("scan").addEventListener("click", startScan);
-$("network").addEventListener("change", async (e) => { net = null; block = 0; close(); const s = await load(e.target.value); if (!s.last_scan) startScan(); });
+async function show(want, scan) {
+  net = null; block = 0; waiting = null; alertText(""); close();
+  const s = await load(want);
+  if (scan || !s.last_scan) startScan();
+}
+$("network").addEventListener("change", (e) => show(e.target.value));
 $("search").addEventListener("input", (e) => { term = e.target.value.trim().toLowerCase(); draw(); });
-$("sort").addEventListener("change", (e) => { sortBy = e.target.value; draw(); });
+const prefs = {
+  get(name) { try { return localStorage.getItem("rollcall-" + name); } catch { return null; } },
+  set(name, value) { try { localStorage.setItem("rollcall-" + name, value); } catch { /* not saved, still applied */ } },
+};
+$("sort").addEventListener("change", (e) => { sortBy = e.target.value; prefs.set("sort", sortBy); draw(); });
+if (order[prefs.get("sort")]) $("sort").value = sortBy = prefs.get("sort");
+
+/* ---------- the map and the pin */
+const small = matchMedia("(max-width: 48rem), (max-height: 40rem)");
+function setMap(on) { $("field").classList.toggle("nomap", !on); $("map").setAttribute("aria-pressed", String(on)); prefs.set("map", on ? "yes" : "no"); }
+function setPin(on) { $("field").classList.toggle("pinned", on); $("pin").setAttribute("aria-pressed", String(on)); prefs.set("pin", on ? "yes" : "no"); measure(); }
+const measure = () => document.documentElement.style.setProperty("--pinned", $("field").classList.contains("pinned") ? $("field").offsetHeight + "px" : "0px");
+new ResizeObserver(measure).observe($("field"));
+$("map").addEventListener("click", () => setMap($("field").classList.contains("nomap")));
+$("pin").addEventListener("click", () => {
+  const on = !$("field").classList.contains("pinned");
+  setPin(on);
+  if (on && small.matches && !$("field").classList.contains("nomap")) { setMap(false); toast("Pinned. The map is hidden to leave room for the list."); }
+});
+if (prefs.get("map") === "no") setMap(false);
+if (prefs.get("pin") === "yes") setPin(true);
+
+/* ---------- choosing what to scan */
+let kind = "range";
+function setKind(next) {
+  kind = next; $("scope-wrong").hidden = true;
+  for (const b of $("scope").querySelectorAll("[data-kind]")) b.setAttribute("aria-pressed", String(b.dataset.kind === kind));
+  $("scope-range").hidden = kind !== "range"; $("scope-subnet").hidden = kind !== "subnet";
+}
+function drawSaved() {
+  const added = networks.filter((n) => n.iface === "added");
+  $("saved").hidden = !added.length;
+  $("saved").querySelector("ul").replaceChildren(...added.map((n) => el("li", {},
+    el("button", { type: "button", class: "pick mono", onclick: () => { closeScope(); show(n.cidr); } }, n.cidr.replace("-", " to ")),
+    el("button", { type: "button", class: "quiet", "aria-label": `Remove ${n.cidr}`, onclick: async () => {
+      try {
+        await post("/api/scope/remove", { cidr: n.cidr });
+        if (n.cidr === cidr) { net = null; block = 0; close(); await load(); } else await load(cidr);
+        drawSaved();
+      } catch (err) { wrong(err.message); }
+    } }, icon("trash-2")))));
+}
+function wrong(text) { $("scope-wrong").textContent = text; $("scope-wrong").hidden = !text; }
+function closeScope() { if ($("scope").close) $("scope").close(); else $("scope").removeAttribute("open"); }
+$("range").addEventListener("click", () => {
+  const here = networks.find((n) => n.cidr === cidr);
+  if (here) { // start from what you are looking at, without the two reserved addresses of a subnet
+    const edge = cidr.includes("/") ? 1 : 0;
+    $("from").value = dotted(num(here.first) + edge); $("to").value = dotted(num(here.last) - edge);
+  }
+  $("subnet").value = ""; setKind(kind); drawSaved();
+  if ($("scope").showModal) $("scope").showModal(); else $("scope").setAttribute("open", "");
+  $(kind === "range" ? "from" : "subnet").focus();
+});
+$("scope").addEventListener("click", (e) => { if (e.target === $("scope")) closeScope(); });
+$("scope-cancel").addEventListener("click", closeScope);
+for (const b of $("scope").querySelectorAll("[data-kind]")) b.addEventListener("click", () => { setKind(b.dataset.kind); $(kind === "range" ? "from" : "subnet").focus(); });
+$("scope-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const subnet = $("subnet").value.trim();
+  const text = kind === "range" ? `${$("from").value.trim()}-${$("to").value.trim()}` : subnet.includes("/") ? subnet : subnet + "/24";
+  try { const added = await post("/api/scope", { add: text }); closeScope(); await show(added.cidr, true); }
+  catch (err) { wrong(err.message); }
+});
 const dark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; };
 const themeIcon = () => $("theme").replaceChildren(icon(dark() ? "sun" : "moon"));
 $("theme").addEventListener("click", () => {
   const next = dark() ? "light" : "dark";
   document.documentElement.dataset.theme = next;
-  try { localStorage.setItem("rollcall-theme", next); } catch { /* not saved, still applied */ }
+  prefs.set("theme", next);
   themeIcon();
 });
 themeIcon();

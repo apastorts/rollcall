@@ -56,7 +56,7 @@ def save_csv(folder):
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, "network-devices.csv")
     with open(path, "wb") as fh:
-        fh.write(_app.csv(None))
+        fh.write(_app.csv(_app.viewing))
     return path
 
 

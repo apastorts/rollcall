@@ -66,6 +66,25 @@ class ServerTest(unittest.TestCase):
     def test_only_own_networks_can_be_scanned(self):
         self.assertEqual(self.post("/api/scan", {"cidr": "10.9.9.0/24"})[0], 400)
 
+    def test_a_range_can_be_added_scanned_and_removed(self):
+        self.assertEqual(self.post("/api/scope", {"add": "8.8.8.0/24"})[0], 400)
+        router = self.devices()[0]["key"]
+        self.post("/api/device", {"key": router, "name": "My router"})
+        status, data = self.post("/api/scope", {"add": "192.168.1.1-20"})
+        cidr = json.loads(data)["cidr"]
+        self.assertEqual((status, cidr), (200, "192.168.1.1-192.168.1.20"))
+        self.assertEqual(self.post("/api/scan", {"cidr": cidr})[0], 202)
+        end = time.time() + 30
+        while self.app.scanning and time.time() < end:
+            time.sleep(0.1)
+        state = json.loads(self.ask("GET", "/api/state?cidr=" + cidr)[1])
+        self.assertEqual({d["ip"] for d in state["devices"]}, {"192.168.1.%d" % n for n in (1, 2, 12, 15)})
+        self.assertIn("My router", [d["name"] for d in state["devices"]], "a name counts in every range")
+        self.assertEqual(self.post("/api/scope/remove", {"cidr": cidr})[0], 200)
+        self.assertEqual(self.post("/api/scope/remove", {"cidr": demo.CIDR})[0], 404)
+        self.assertEqual(len(self.devices()), len(demo.ROWS))
+        self.post("/api/device", {"key": router, "name": ""})
+
     def test_bad_requests_are_refused(self):
         self.assertEqual(self.ask("POST", "/api/scan", headers={"X-Rollcall": "1", "Content-Length": "999999"})[0], 400)
         self.assertEqual(self.post("/api/device", {"key": "missing"})[0], 404)
@@ -99,6 +118,12 @@ class StoreTest(unittest.TestCase):
             self.assertEqual(again.view(key)["name"], "Front door router")
             self.assertFalse(again.view(key)["online"])
             self.assertTrue(again.view(key)["ports"], "what was known is not forgotten")
+
+    def test_added_ranges_are_kept(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = rollcall.App(rollcall.Store(folder), demo=True)
+            app.add_scope("192.168.20.0/24")
+            self.assertEqual([n["cidr"] for n in rollcall.App(rollcall.Store(folder), demo=True).nets], [demo.CIDR, "192.168.20.0/24"])
 
     def test_a_damaged_file_is_set_aside(self):
         with tempfile.TemporaryDirectory() as folder:

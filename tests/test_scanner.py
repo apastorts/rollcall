@@ -38,6 +38,17 @@ class Addresses(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 scanner.parse_subnet(bad)
 
+    def test_ranges_and_subnets(self):
+        for text, kept, count in (("192.168.1.10-60", "192.168.1.10-192.168.1.60", 51), ("10.0.0.250 - 10.0.1.5", "10.0.0.250-10.0.1.5", 12),
+                                  ("192.168.1.10 to 192.168.1.20", "192.168.1.10-192.168.1.20", 11), ("172.16.4.9", "172.16.4.9-172.16.4.9", 1),
+                                  ("192.168.20.7/24", "192.168.20.0/24", 254)):
+            scope = scanner.parse_scope(text)
+            self.assertEqual((str(scope), len(list(scope.hosts()))), (kept, count))
+            self.assertEqual(str(scanner.parse_scope(kept)), kept)
+        for bad in ("", "hello", "8.8.8.1-8.8.8.9", "10.0.0.9-10.0.0.1", "10.0.0.0-10.1.0.0", "10.0.0.0/8", "192.168.1.300", "127.0.0.1", "10.0.0.1/x"):
+            with self.assertRaises(ValueError, msg=bad):
+                scanner.parse_scope(bad)
+
 
 class ThisComputer(unittest.TestCase):
     """These read real system settings, so they cover Windows, macOS and Linux in GitHub Actions."""

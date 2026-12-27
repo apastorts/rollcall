@@ -33,6 +33,13 @@ def scan():
     assert camera["found_name"] == "Front Door"
     print("The scan found every device")
 
+    some = {d["ip"] for d in asyncio.run(scanner.scan(scanner.parse_scope("192.168.50.15-50"), lambda *a: None))}
+    assert some == {"192.168.50.20", "192.168.50.45"}, some
+    print("A range finds only the devices in it")
+    far = asyncio.run(scanner.scan(scanner.parse_scope("10.7.7.0/28"), lambda *a: None))
+    assert [(d["ip"], d["mac"]) for d in far] == [("10.7.7.5", None)], far
+    print("Another subnet is reached through the router")
+
     # The same network as an iPhone sees it: no hardware addresses and no calls to a whole group.
     scanner.HOST = lambda: {"name": "iPhone", "gateway": "192.168.50.1", "networks": [{"name": "en0", "ip": "192.168.50.10", "prefix": 24}]}
     scanner.MULTICAST = False
@@ -63,6 +70,7 @@ def main():
             run("ip", "route", "add", "224.0.0.0/4", "dev", "eth0", ns=name)
             if name != "router":
                 run("ip", "route", "add", "default", "via", "192.168.50.1", ns=name)
+        run("ip", "addr", "add", "10.7.7.5/32", "dev", "lo", ns="router")  # stands in for a device on another subnet
         run("sh", "-c", "echo 1 > /proc/sys/net/ipv4/icmp_echo_ignore_all", ns="quiet")
         for name in ("router", "nas", "speaker", "camera"):
             helpers.append(subprocess.Popen(["ip", "netns", "exec", "rc-" + name, sys.executable, os.path.join(HERE, "fakehost.py"),

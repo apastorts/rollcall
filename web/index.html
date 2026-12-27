@@ -14,7 +14,7 @@
 <body>
 <a class="skip" href="#devices">Skip to the device list</a>
 
-<header class="field">
+<header class="field" id="field">
   <div class="wrap">
     <div class="bar">
       <h1><img src="mark.svg" alt="" width="26" height="24">Rollcall</h1>
@@ -23,6 +23,9 @@
         <span class="sr">Network</span>
         <select id="network"></select>
       </label>
+      <button class="quiet" id="range" type="button" aria-haspopup="dialog">
+        <svg class="i" aria-hidden="true"><use href="icons.svg#sliders-horizontal"/></svg><span>Change range</span>
+      </button>
       <div class="bar-end">
         <button class="quiet" id="theme" type="button" aria-label="Switch between light and dark">
           <svg class="i" aria-hidden="true"><use href="icons.svg#moon"/></svg>
@@ -37,6 +40,14 @@
     <div class="readout">
       <p id="summary" role="status">Loading</p>
       <p id="pointer" aria-hidden="true"></p>
+      <div class="views">
+        <button class="quiet" id="map" type="button" aria-pressed="true" title="Show or hide the map">
+          <svg class="i" aria-hidden="true"><use href="icons.svg#grid-3x3"/></svg><span>Map</span>
+        </button>
+        <button class="quiet" id="pin" type="button" aria-pressed="false" title="Keep this section in view while you scroll">
+          <svg class="i" aria-hidden="true"><use href="icons.svg#pin"/></svg><span>Pin</span>
+        </button>
+      </div>
     </div>
 
     <div class="blocks" id="blocks" hidden></div>
@@ -58,7 +69,8 @@
       </label>
       <label class="sort"><span>Sort by</span>
         <select id="sort">
-          <option value="ip">Address</option>
+          <option value="ip">IP address</option>
+          <option value="mac">MAC address</option>
           <option value="name">Name</option>
           <option value="group">Kind</option>
           <option value="latency">Fastest reply</option>
@@ -80,6 +92,30 @@
     <aside class="detail" id="detail" aria-label="Device details" tabindex="-1" hidden></aside>
   </div>
 </main>
+
+<dialog class="scope" id="scope" aria-labelledby="scope-title">
+  <form id="scope-form" novalidate>
+    <h2 id="scope-title">Choose what to scan</h2>
+    <div class="tabs" role="group" aria-label="Kind of range">
+      <button type="button" data-kind="range" aria-pressed="true">IP range</button>
+      <button type="button" data-kind="subnet" aria-pressed="false">Subnet</button>
+    </div>
+    <div class="pair" id="scope-range">
+      <label>From<input id="from" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="15"></label>
+      <label>To<input id="to" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="15"></label>
+    </div>
+    <div id="scope-subnet" hidden>
+      <label>Subnet<input id="subnet" autocomplete="off" spellcheck="false" maxlength="18" placeholder="192.168.20.0/24"></label>
+      <p>Your router must allow traffic to that subnet. MAC addresses only show for the network you are connected to.</p>
+    </div>
+    <p class="wrong" id="scope-wrong" role="alert" hidden></p>
+    <div class="acts">
+      <button class="btn main" type="submit">Scan</button>
+      <button class="btn" type="button" id="scope-cancel">Cancel</button>
+    </div>
+    <div id="saved" hidden><h3>Added before</h3><ul></ul></div>
+  </form>
+</dialog>
 
 <div class="toast" id="toast" role="status"></div>
 <script src="app.js"></script>

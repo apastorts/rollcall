@@ -37,12 +37,14 @@ class Store:
         self.lock = threading.RLock()
         self.devices = {}
         self.last_scan = {}
+        self.scopes = []  # ranges and subnets added by hand
         if persist:
             os.makedirs(folder, exist_ok=True)
             try:
                 with open(self.path, encoding="utf-8") as fh:
                     data = json.load(fh)
                 self.devices, self.last_scan = data["devices"], data["last_scan"]
+                self.scopes = data.get("scopes", [])
             except FileNotFoundError:
                 pass
             except (ValueError, KeyError) as err:
@@ -56,7 +58,7 @@ class Store:
         with self.lock:
             tmp = self.path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump({"devices": self.devices, "last_scan": self.last_scan}, fh, indent=1)
+                json.dump({"devices": self.devices, "last_scan": self.last_scan, "scopes": self.scopes}, fh, indent=1)
             os.replace(tmp, self.path)
 
     @staticmethod
@@ -81,8 +83,11 @@ class Store:
                 older = self.devices.pop(by_ip)
                 self.devices.setdefault(key, older)
             old = self.devices.get(key, {})
+            if not old and fresh["mac"]:  # a name given in another range counts here too
+                twin = next((d for d in self.devices.values() if d["mac"] == fresh["mac"] and (d.get("custom_name") or d.get("custom_type"))), {})
+                fresh = dict(fresh, custom_name=twin.get("custom_name", ""), custom_type=twin.get("custom_type", ""))
             new = dict(fresh, cidr=cidr, online=True, last_seen=now, first_seen=old.get("first_seen", now),
-                       custom_name=old.get("custom_name", ""), custom_type=old.get("custom_type", ""))
+                       custom_name=old.get("custom_name", fresh.get("custom_name", "")), custom_type=old.get("custom_type", fresh.get("custom_type", "")))
             new["is_new"] = old.get("is_new", bool(self.last_scan.get(cidr)))
             # Names are not always given twice, so never forget one. Open ports are
             # replaced once this scan has checked them, unless the device kept silent.
@@ -111,6 +116,15 @@ class Store:
             self.last_scan[cidr] = int(time.time())
             self.save()
 
+    def drop(self, cidr):
+        """Forget a range or subnet that was added by hand."""
+        with self.lock:
+            self.scopes.remove(cidr)
+            self.last_scan.pop(cidr, None)
+            for key in [k for k, d in self.devices.items() if d["cidr"] == cidr]:
+                del self.devices[key]
+            self.save()
+
     def list(self, cidr):
         with self.lock:
             return [self.view(k) for k, d in self.devices.items() if d["cidr"] == cidr]
@@ -122,20 +136,39 @@ class App:
         self.clients = set()
         self.lock = threading.Lock()
         self.scanning = None
-        self.extra = str(scanner.parse_subnet(subnet)) if subnet else None
+        self.extra = str(scanner.parse_scope(subnet)) if subnet else None
+        self.viewing = None
         self.refresh_networks()
 
     def refresh_networks(self):
         if self.demo:
             import demo
-            self.nets = [{"cidr": demo.CIDR, "iface": "demo", "ip": demo.SELF}]
-            return
-        nets = [{k: n[k] for k in ("cidr", "iface", "ip")} for n in scanner.networks()]
+            nets = [{"cidr": demo.CIDR, "iface": "demo", "ip": demo.SELF}]
+        else:
+            nets = [{k: n[k] for k in ("cidr", "iface", "ip")} for n in scanner.networks()]
         if self.extra and self.extra not in [n["cidr"] for n in nets]:
             nets.insert(0, {"cidr": self.extra, "iface": "chosen", "ip": ""})
         elif self.extra:
             nets.sort(key=lambda n: n["cidr"] != self.extra)
+        if nets or not scanner.HOST:  # a phone without Wi-Fi would use mobile data
+            known = [n["cidr"] for n in nets]
+            nets += [{"cidr": s, "iface": "added", "ip": ""} for s in self.store.scopes if s not in known]
+        for n in nets:
+            net = scanner.parse_scope(n["cidr"])
+            n["first"], n["last"] = str(net[0]), str(net[-1])
         self.nets = nets
+
+    def add_scope(self, text):
+        """Add a range or subnet typed by the user. Returns the name it is kept under."""
+        scope = str(scanner.parse_scope(text))
+        with self.store.lock:
+            if scope not in [n["cidr"] for n in self.nets]:
+                if len(self.store.scopes) >= 20:
+                    raise ValueError("You already have 20 ranges. Remove one first.")
+                self.store.scopes.append(scope)
+                self.store.save()
+        self.refresh_networks()
+        return scope
 
     def broadcast(self, kind, payload):
         text = "event: %s\ndata: %s\n\n" % (kind, json.dumps(payload))
@@ -148,7 +181,7 @@ class App:
     def state(self, cidr=None):
         self.refresh_networks()
         known = [n["cidr"] for n in self.nets]
-        cidr = cidr if cidr in known else (known[0] if known else None)
+        cidr = self.viewing = cidr if cidr in known else (known[0] if known else None)
         return {"networks": self.nets, "cidr": cidr, "scanning": self.scanning, "demo": self.demo, "phone": bool(scanner.HOST),
                 "last_scan": self.store.last_scan.get(cidr), "devices": self.store.list(cidr) if cidr else []}
 
@@ -190,9 +223,9 @@ class App:
         try:
             if self.demo:
                 import demo
-                results = asyncio.run(demo.scan(emit))
+                results = asyncio.run(demo.scan(emit, scanner.parse_scope(cidr)))
             else:
-                results = asyncio.run(scanner.scan(ipaddress.ip_network(cidr), emit))
+                results = asyncio.run(scanner.scan(scanner.parse_scope(cidr), emit))
             self.store.finish(cidr, results)
         except Exception as err:  # report it in the page instead of hanging there
             error = "%s: %s" % (type(err).__name__, err)
@@ -294,9 +327,23 @@ def make_handler(app, allowed_hosts, token=None):
             if self.path == "/api/scan":
                 cidr = data.get("cidr")
                 if cidr not in [n["cidr"] for n in app.nets]:
-                    return self.reply(400, {"error": "This device is not connected to that network."})
+                    return self.reply(400, {"error": "This device is not connected to that network. Add it as a range or subnet first."})
                 started = app.start_scan(cidr)
                 return self.reply(202 if started else 409, {"started": started})
+            if self.path == "/api/scope":
+                try:
+                    return self.reply(200, {"cidr": app.add_scope(str(data.get("add", ""))[:60])})
+                except ValueError as err:
+                    return self.reply(400, {"error": str(err)})
+            if self.path == "/api/scope/remove":
+                with app.store.lock:
+                    if data.get("cidr") not in app.store.scopes:
+                        return self.reply(404, {"error": "That range is no longer listed."})
+                    if app.scanning == data["cidr"]:
+                        return self.reply(400, {"error": "Wait until its scan has finished, then remove it."})
+                    app.store.drop(data["cidr"])
+                app.refresh_networks()
+                return self.reply(200, {"ok": True})
             if self.path in ("/api/device", "/api/forget"):
                 with app.store.lock:
                     d = app.store.devices.get(data.get("key"))
@@ -312,6 +359,9 @@ def make_handler(app, allowed_hosts, token=None):
                         if data["type"] and data["type"] not in scanner.GROUP_OF:
                             return self.reply(400, {"error": "Unknown device type"})
                         d["custom_type"] = data["type"]
+                    for twin in app.store.devices.values():  # the same device in another range
+                        if d["mac"] and twin["mac"] == d["mac"]:
+                            twin["custom_name"], twin["custom_type"] = d["custom_name"], d["custom_type"]
                     app.store.save()
                     return self.reply(200, app.store.view(data["key"]))
             return self.reply(404, {"error": "Not found"})
@@ -353,7 +403,7 @@ def main():
     ap = argparse.ArgumentParser(description="See every device on your network.")
     ap.add_argument("--host", default=env("ROLLCALL_HOST", "127.0.0.1"), help="address to listen on; 0.0.0.0 lets other devices open it")
     ap.add_argument("--port", type=int, default=int(env("ROLLCALL_PORT", "8765")))
-    ap.add_argument("--subnet", default=env("ROLLCALL_SUBNET"), help="scan this range, for example 192.168.1.0/24")
+    ap.add_argument("--subnet", default=env("ROLLCALL_SUBNET"), help="scan this, for example 192.168.1.0/24 or 192.168.1.10-60")
     ap.add_argument("--every", type=int, default=int(env("ROLLCALL_EVERY", "0")), help="scan again every N minutes")
     ap.add_argument("--data", default=env("ROLLCALL_DATA", os.path.join(HERE, "data")))
     ap.add_argument("--no-browser", action="store_true", default=bool(env("ROLLCALL_NO_BROWSER")))

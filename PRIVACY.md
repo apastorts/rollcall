@@ -8,7 +8,7 @@ This covers the apps for iPhone, iPad, Android, Windows, Mac and Linux, and the 
 
 ## What Rollcall does on your network
 
-When you scan, Rollcall contacts the addresses on the network you are connected to, to see which devices answer. From those that do, it reads what they share: their name, type, maker, model, IP address, reply time, open services and the title of any web page they offer, and on a computer also their MAC address. It does not try passwords or change anything on them.
+When you scan, Rollcall contacts the addresses on the network you are connected to, or in the range you choose, to see which devices answer. From those that do, it reads what they share: their name, type, maker, model, IP address, reply time, open services and the title of any web page they offer, and on a computer also their MAC address. It does not try passwords or change anything on them.
 
 It scans only private local networks. The phone apps never scan over mobile data.
 
