@@ -53,8 +53,13 @@ case "$1" in
   <key>manageAppVersionAndBuildNumber</key><false/>
 </dict></plist>
 PLIST
-    xcodebuild -exportArchive -archivePath build/Rollcall.xcarchive -exportOptionsPlist build/export.plist -exportPath build/store \
-      -allowProvisioningUpdates -authenticationKeyPath "$APPLE_KEY_FILE" -authenticationKeyID "$APPLE_KEY_ID" -authenticationKeyIssuerID "$APPLE_ISSUER_ID"
+    for TRY in 1 2 3 4; do # Apple's server is slow and sometimes does not answer
+      rm -rf build/store
+      if xcodebuild -exportArchive -archivePath build/Rollcall.xcarchive -exportOptionsPlist build/export.plist -exportPath build/store \
+        -allowProvisioningUpdates -authenticationKeyPath "$APPLE_KEY_FILE" -authenticationKeyID "$APPLE_KEY_ID" -authenticationKeyIssuerID "$APPLE_ISSUER_ID"; then break; fi
+      [ "$TRY" -lt 4 ] || exit 1
+      echo "Try $TRY did not work, trying again"; sleep 60
+    done
     mv build/store/*.ipa "build/store/Rollcall-$ROLLCALL_VERSION-app-store.ipa"
     # Look inside, then let Apple check it the way App Store Connect does.
     rm -rf build/look && unzip -q build/store/*.ipa -d build/look
