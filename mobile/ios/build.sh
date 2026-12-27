@@ -68,9 +68,9 @@ PLIST
     echo "SDK $(plutil -extract DTSDKName raw "$PLIST"), icon $(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$PLIST"), build $(plutil -extract CFBundleVersion raw "$PLIST")"
     mkdir -p ~/.appstoreconnect/private_keys && cp "$APPLE_KEY_FILE" ~/.appstoreconnect/private_keys/"AuthKey_$APPLE_KEY_ID.p8"
     xcrun altool --validate-app -f build/store/*.ipa -t ios --apiKey "$APPLE_KEY_ID" --apiIssuer "$APPLE_ISSUER_ID" 2>&1 | tee build/apple.txt
-    if grep -q "ERROR" build/apple.txt; then exit 1; fi # altool can end without an error code
+    grep -q "VERIFY SUCCEEDED" build/apple.txt || exit 1 # altool can fail without an error code, and log harmless errors when it works
     if [ "${SEND_TO_APPLE:-}" = true ]; then
       xcrun altool --upload-app -f build/store/*.ipa -t ios --apiKey "$APPLE_KEY_ID" --apiIssuer "$APPLE_ISSUER_ID" 2>&1 | tee build/apple.txt
-      if grep -q "ERROR" build/apple.txt; then exit 1; fi
+      grep -q "UPLOAD SUCCEEDED" build/apple.txt || exit 1
     fi ;;
 esac
