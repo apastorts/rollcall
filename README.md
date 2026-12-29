@@ -10,6 +10,7 @@
 <p align="center">
   <a href="https://github.com/apastorts/rollcall/actions/workflows/tests.yml"><img src="https://github.com/apastorts/rollcall/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests"></a>
   <a href="https://github.com/apastorts/rollcall/actions/workflows/build.yml"><img src="https://github.com/apastorts/rollcall/actions/workflows/build.yml/badge.svg?branch=main" alt="Build apps"></a>
+  <a href="https://github.com/apastorts/rollcall/releases"><img src="https://img.shields.io/github/downloads/apastorts/rollcall/total" alt="Downloads"></a>
 </p>
 
 <p align="center"><a href="https://buymeacoffee.com/detapas"><img src="docs/coffee.svg" alt="Buy me a coffee" height="44"></a></p>
